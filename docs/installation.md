@@ -93,6 +93,8 @@ d'erreur :
 Après validation, un appareil **Lodgify** est créé, plus un appareil par
 logement, et les entités apparaissent dans la minute.
 
+![Page de l'intégration Lodgify](../assets/screenshot-integration.png)
+
 ## 6. Et ensuite
 
 - Régler la planification des ménages → [Configuration](configuration.md)

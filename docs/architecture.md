@@ -78,7 +78,7 @@ sequenceDiagram
     C->>A: async_get_bookings("Upcoming")
     A->>L: GET /v2/reservations/bookings
     L-->>A: réservations
-    loop days_back
+    loop aujourd'hui + days_back
         C->>A: async_get_bookings("DepartureDate", jour)
     end
     C->>C: normalize_* + filtrage horizon
@@ -96,9 +96,9 @@ sequenceDiagram
 | `/v2/properties` | 1 (+1 par tranche de 50 logements) |
 | `/v2/reservations/bookings?stayFilter=Current` | 1 (+1 par tranche de 50) |
 | `…&stayFilter=Upcoming` | idem |
-| `…&stayFilter=DepartureDate&stayFilterDate=…` | 1 **par jour** d'historique |
+| `…&stayFilter=DepartureDate&stayFilterDate=…` | 1 pour aujourd'hui + 1 par jour d'historique |
 
-Configuration par défaut (15 min, 2 jours d'historique) ≈ **5 requêtes toutes
+Configuration par défaut (15 min, 2 jours d'historique) ≈ **6 requêtes toutes
 les 15 minutes**, soit une vingtaine par heure.
 
 ---

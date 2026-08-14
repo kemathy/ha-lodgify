@@ -25,7 +25,17 @@ Versionnage [SemVer](https://semver.org/lang/fr/).
 - Documentation complète dans `docs/` (installation, configuration,
   planification, entités, services, automatisations, dépannage, architecture,
   API Lodgify, développement).
-- 15 tests supplémentaires (26 au total).
+- 17 tests supplémentaires (28 au total).
+
+### Corrigé
+
+- Le départ **du jour** est désormais interrogé explicitement via le filtre
+  `DepartureDate` : selon les comptes, une réservation qui part aujourd'hui
+  n'est renvoyée ni par `Current` ni par `Upcoming`, et le ménage du jour
+  restait alors invisible.
+- L'appareil « compte Lodgify » est enregistré avant les appareils logement,
+  qui le référencent en `via_device` — supprime un avertissement de dépréciation
+  et fiabilise la hiérarchie des appareils.
 
 ### Modifié
 
@@ -34,6 +44,8 @@ Versionnage [SemVer](https://semver.org/lang/fr/).
 - Les descriptions du calendrier des ménages et de la liste de tâches
   affichent le créneau, la raison de planification et l'alerte de créneau
   serré.
+- Logo, bannière et captures d'écran (`assets/`), produites contre une vraie
+  instance Home Assistant.
 
 ## [1.0.0] — 2026-08-14
 

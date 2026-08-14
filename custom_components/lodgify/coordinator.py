@@ -158,9 +158,12 @@ class LodgifyCoordinator(DataUpdateCoordinator[LodgifyData]):
                     key = str(item.get("id") or item.get("Id") or id(item))
                     raw_bookings[key] = item
 
-            # Départs récents (pour le ménage d'hier / d'avant-hier)
+            # Départs du jour et des jours précédents. Le filtre « Current » de
+            # Lodgify peut exclure une réservation qui part aujourd'hui, et
+            # « Upcoming » ne la voit pas non plus : on interroge donc toujours
+            # explicitement la date du jour (offset 0).
             today = dt_util.now().date()
-            for offset in range(1, max(self.days_back, 0) + 1):
+            for offset in range(0, max(self.days_back, 0) + 1):
                 day = today - timedelta(days=offset)
                 try:
                     items = await self.client.async_get_bookings(

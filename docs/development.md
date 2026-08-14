@@ -160,6 +160,29 @@ Le chemin complet, dans l'ordre :
 Le numéro de version suit [SemVer](https://semver.org/lang/fr/) : une rupture de
 compatibilité des options ou des entités demande un incrément majeur.
 
+## Refaire les captures d'écran
+
+Les visuels de `assets/` sont produits contre une **vraie instance Home
+Assistant** alimentée par un faux serveur Lodgify, jamais par un montage. La
+recette :
+
+1. instance Home Assistant jetable avec `custom_components/lodgify` copié
+   dedans, et `API_BASE_URL` pointé sur `http://127.0.0.1:8099` ;
+2. petit serveur HTTP local qui répond à `/v2/properties` et
+   `/v2/reservations/bookings` avec des dates **relatives au jour courant**,
+   pour que les captures montrent toujours un enchaînement le jour même ;
+3. pilotage du navigateur avec Playwright — connexion, ajout de l'intégration
+   par le flux de configuration, puis captures.
+
+Deux pièges rencontrés, à ne pas réintroduire :
+
+- le navigateur headless est en **UTC** par défaut ; sans
+  `timezone_id="Europe/Paris"`, les créneaux affichés sont décalés de deux
+  heures par rapport à la documentation ;
+- l'environnement de développement doit avoir les dépendances des composants de
+  base (`ha-ffmpeg`, `PyTurboJPEG`, `hassil`…), sinon la commande websocket
+  `get_services` échoue et le frontend reste bloqué sur « Loading data ».
+
 ## Structure d'un diagnostic
 
 `diagnostics.py` produit un export anonymisé (noms, e-mails et téléphones

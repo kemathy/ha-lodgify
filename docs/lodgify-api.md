@@ -55,9 +55,14 @@ Liste des réservations.
 | `trash` | `false` |
 
 L'intégration appelle `Current` puis `Upcoming`, et déduplique par identifiant.
-Pour l'historique, elle appelle `DepartureDate` une fois par jour passé
-(paramètre **Historique conservé**). Si ce filtre échoue sur un compte, l'erreur
-est journalisée en `debug` et ignorée : les données à venir restent correctes.
+Elle appelle ensuite `DepartureDate` pour **le jour même** puis pour chaque jour
+passé (paramètre **Historique conservé**). Le jour même est indispensable :
+selon les comptes, une réservation qui part aujourd'hui n'est renvoyée ni par
+`Current` (le séjour est terminé) ni par `Upcoming` (il a commencé) — et le
+ménage du jour serait alors invisible.
+
+Si le filtre `DepartureDate` échoue sur un compte, l'erreur est journalisée en
+`debug` et ignorée : les données à venir restent correctes.
 
 ### `GET /v2/reservations/bookings/{id}`
 

@@ -1,9 +1,13 @@
-<!-- markdownlint-disable MD033 -->
-# Lodgify pour Home Assistant
+<!-- markdownlint-disable MD033 MD041 -->
+<p align="center">
+  <img src="assets/banner.png" alt="Lodgify pour Home Assistant" width="820">
+</p>
 
-[![hacs][hacs-badge]][hacs-url]
-[![release][release-badge]][release-url]
-[![licence][license-badge]](LICENSE)
+<p align="center">
+  <a href="https://hacs.xyz"><img src="https://img.shields.io/badge/HACS-Custom-41BDF5.svg" alt="HACS"></a>
+  <a href="https://github.com/kemathy/ha-lodgify/releases"><img src="https://img.shields.io/github/v/release/kemathy/ha-lodgify?display_name=tag" alt="Version"></a>
+  <a href="LICENSE"><img src="https://img.shields.io/badge/licence-MIT-blue.svg" alt="Licence MIT"></a>
+</p>
 
 Intégration personnalisée qui récupère les **réservations Lodgify** et en déduit
 automatiquement les **ménages à faire**, avec un moteur de planification
@@ -15,6 +19,11 @@ Lodgify (API v2)  ──▶  réservations  ──▶  moteur de planification  
                                             (délais, plage horaire,        capteurs + évènements
                                              jours chômés, marges)          ──▶  tes automatisations
 ```
+
+<p align="center">
+  <img src="assets/screenshot-dashboard.png" alt="Tableau de bord des ménages dans Home Assistant" width="880">
+  <br><em>Un tableau de bord monté en cinq minutes à partir des entités créées par l'intégration.</em>
+</p>
 
 > **Note importante** — l'API publique Lodgify n'expose **pas** le module
 > « Tâches » interne de Lodgify. Elle expose les logements, les réservations,
@@ -62,6 +71,17 @@ ménage, réservations à venir).
 prochain départ, le prochain ménage, le voyageur actuel, et deux capteurs
 binaires (occupé, ménage aujourd'hui).
 
+<table>
+  <tr>
+    <td width="50%"><img src="assets/screenshot-todo.png" alt="Liste des ménages à faire"></td>
+    <td width="50%"><img src="assets/screenshot-calendrier.png" alt="Calendrier des ménages et des réservations"></td>
+  </tr>
+  <tr>
+    <td align="center"><em>Chaque ménage porte son contexte : voyageurs, créneau, priorité, enchaînement.</em></td>
+    <td align="center"><em>Ménages et réservations dans le calendrier natif de Home Assistant.</em></td>
+  </tr>
+</table>
+
 **Services** — `lodgify.get_cleanings` et `lodgify.get_bookings` renvoient des
 données structurées à injecter dans un message ; `lodgify.mark_cleaning` coche
 un ménage ; `lodgify.refresh` force une mise à jour.
@@ -78,6 +98,11 @@ l'arrivée** quand le logement reste vide longtemps — le tout réglable
 globalement **et logement par logement**.
 
 Détails et exemples : [docs/scheduling.md](docs/scheduling.md).
+
+<p align="center">
+  <img src="assets/screenshot-planification.png" alt="Écran de réglage de la planification" width="700">
+  <br><em>Tous les réglages sont dans l'interface, globalement ou logement par logement.</em>
+</p>
 
 ---
 
@@ -142,9 +167,3 @@ actions:
 [MIT](LICENSE).
 
 Ce projet n'est ni affilié ni approuvé par Lodgify.
-
-[hacs-badge]: https://img.shields.io/badge/HACS-Custom-41BDF5.svg
-[hacs-url]: https://hacs.xyz
-[release-badge]: https://img.shields.io/github/v/release/kemathy/ha-lodgify?display_name=tag
-[release-url]: https://github.com/kemathy/ha-lodgify/releases
-[license-badge]: https://img.shields.io/badge/licence-MIT-blue.svg

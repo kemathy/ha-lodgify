@@ -11,6 +11,7 @@ from homeassistant.config_entries import ConfigEntry
 from homeassistant.const import Platform
 from homeassistant.core import HomeAssistant, ServiceCall, ServiceResponse, SupportsResponse
 from homeassistant.helpers import config_validation as cv
+from homeassistant.helpers import device_registry as dr
 from homeassistant.util import dt as dt_util
 
 from .const import (
@@ -20,6 +21,7 @@ from .const import (
     ATTR_START_DATE,
     ATTR_UID,
     DOMAIN,
+    MANUFACTURER,
     SERVICE_GET_BOOKINGS,
     SERVICE_GET_CLEANINGS,
     SERVICE_MARK_CLEANING,
@@ -58,6 +60,17 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
     await coordinator.async_config_entry_first_refresh()
 
     hass.data.setdefault(DOMAIN, {})[entry.entry_id] = coordinator
+
+    # L'appareil « compte » doit exister avant les appareils logement, qui le
+    # référencent en via_device.
+    dr.async_get(hass).async_get_or_create(
+        config_entry_id=entry.entry_id,
+        identifiers={(DOMAIN, entry.entry_id)},
+        manufacturer=MANUFACTURER,
+        name="Lodgify",
+        model="Compte Lodgify",
+        configuration_url="https://app.lodgify.com",
+    )
 
     await hass.config_entries.async_forward_entry_setups(entry, PLATFORMS)
     entry.async_on_unload(entry.add_update_listener(_async_reload_entry))

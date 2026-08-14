@@ -101,6 +101,54 @@ async def test_setup_creates_entities(hass: HomeAssistant, mock_api) -> None:
     assert len(binaries) == 4
 
 
+async def test_departures_today_are_queried(hass: HomeAssistant) -> None:
+    """Le départ du jour est interrogé explicitement (Current peut l'exclure)."""
+    calls: list[dict] = []
+
+    async def _bookings(stay_filter="Upcoming", stay_filter_date=None, **kwargs):
+        calls.append({"filter": stay_filter, "date": stay_filter_date})
+        if stay_filter == "Current":
+            # Lodgify peut exclure une réservation qui se termine aujourd'hui
+            return [b for b in BOOKINGS if b["departure"] > _iso(0)]
+        if stay_filter == "Upcoming":
+            return [b for b in BOOKINGS if b["arrival"] >= _iso(0)]
+        if stay_filter == "DepartureDate":
+            return [b for b in BOOKINGS if b["departure"] == stay_filter_date]
+        return BOOKINGS
+
+    with patch(
+        "custom_components.lodgify.api.LodgifyClient.async_get_properties",
+        AsyncMock(return_value=PROPERTIES),
+    ), patch(
+        "custom_components.lodgify.api.LodgifyClient.async_get_bookings",
+        AsyncMock(side_effect=_bookings),
+    ):
+        await _setup(hass)
+
+    assert {"filter": "DepartureDate", "date": _iso(0)} in calls
+    # la réservation qui part aujourd'hui produit bien un ménage
+    state = hass.states.get("sensor.lodgify_menages_aujourd_hui")
+    assert state.state == "1"
+    assert state.attributes["cleanings"][0]["turnover"] is True
+
+
+async def test_devices_are_linked(hass: HomeAssistant, mock_api) -> None:
+    """L'appareil compte existe et les logements y sont rattachés."""
+    from homeassistant.helpers import device_registry as dr
+
+    entry = await _setup(hass)
+    registry = dr.async_get(hass)
+    hub = registry.async_get_device(identifiers={(DOMAIN, entry.entry_id)})
+    assert hub is not None
+
+    for property_id in ("10", "11"):
+        device = registry.async_get_device(
+            identifiers={(DOMAIN, f"{entry.entry_id}_{property_id}")}
+        )
+        assert device is not None
+        assert device.via_device_id == hub.id
+
+
 async def test_cleanings_and_turnover(hass: HomeAssistant, mock_api) -> None:
     """Le ménage du jour est détecté comme un enchaînement."""
     await _setup(hass)

@@ -54,6 +54,8 @@ ni supprimées à la main : elles suivent les réservations. En revanche, elles 
 Les ménages disparus (réservation annulée, décalée) sont automatiquement purgés
 de la mémoire des tâches cochées.
 
+![Liste des ménages à faire](../assets/screenshot-todo.png)
+
 ### `sensor.lodgify_menages_aujourd_hui` — Ménages aujourd'hui
 
 | | |
@@ -91,6 +93,8 @@ rafraîchissement réussi).
 ---
 
 ## Entités par logement
+
+![Calendrier natif avec les quatre calendriers Lodgify](../assets/screenshot-calendrier-mois.png)
 
 ### `calendar.<logement>_reservations` — Réservations
 

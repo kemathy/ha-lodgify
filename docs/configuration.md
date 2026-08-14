@@ -14,6 +14,8 @@ Configurer
 └── Réglages d'un logement .... surcharges pour un logement précis
 ```
 
+![Menu des options](../assets/screenshot-options.png)
+
 > Chaque validation recharge l'intégration : les entités sont recréées et les
 > ménages recalculés immédiatement.
 
@@ -33,8 +35,10 @@ minutes multiplie les appels API par 3 sans réel gain : les réservations ne
 changent pas si vite. Si tu vois des erreurs 429 dans les logs, augmente-le.
 
 **Historique** — chaque jour d'historique = **un appel API supplémentaire** par
-rafraîchissement (filtre `DepartureDate`, un appel par jour). `2` est un bon
-compromis ; `0` désactive complètement la reprise du passé.
+rafraîchissement (filtre `DepartureDate`, un appel par jour). Le **jour même**
+est de toute façon toujours interrogé, car les filtres `Current` et `Upcoming`
+de Lodgify peuvent tous deux exclure une réservation qui part aujourd'hui.
+`2` est un bon compromis ; `0` ne garde que le jour même.
 
 **Réservations provisoires** — utile si tu prends des options non confirmées et
 veux voir le ménage correspondant. Attention : un ménage planifié pour une
@@ -58,6 +62,8 @@ Ces réglages s'appliquent à **tous les logements**, sauf surcharge (section 3)
 | Fin de la plage de travail | `work_end` | `19:00` | Aucun ménage ne se termine après |
 | Jours travaillés | `workdays` | tous | Les jours décochés sont chômés |
 | Report si arrivée lointaine | `defer_if_no_arrival_within_days` | `0` | Si le prochain client arrive dans **plus** de N jours, le ménage est placé **la veille de son arrivée**. `0` = jamais |
+
+![Formulaire de planification](../assets/screenshot-planification.png)
 
 ### Comment ces réglages interagissent
 
