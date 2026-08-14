@@ -2,6 +2,18 @@
 
 [← Retour au sommaire](../README.md)
 
+> **Origine du code** — la version initiale de cette intégration (modules
+> Python, suite de tests, documentation `docs/` et visuels `assets/`) a été
+> écrite par **Claude** (Anthropic), modèle `claude-opus-5`, dans une session
+> Cowork, à partir du besoin exprimé par [@kemathy](https://github.com/kemathy).
+> Les conventions décrites ci-dessous sont celles suivies à la création : les
+> respecter garde le code homogène.
+>
+> Point d'attention pour tout mainteneur : l'API Lodgify n'a été exercée que via
+> un **serveur simulé** construit d'après sa documentation publique. Le
+> comportement face à un vrai compte reste à confirmer — c'est le premier
+> endroit où chercher en cas d'anomalie.
+
 ## Environnement
 
 Home Assistant exige **Python 3.13** (2026.x). Le plus simple :

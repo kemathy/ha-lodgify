@@ -162,6 +162,30 @@ actions:
 | Dépendances Python | aucune (utilise `aiohttp` fourni par Home Assistant) |
 | Classe IoT | `cloud_polling` (15 min par défaut) |
 
+## À propos
+
+Cette intégration — code, tests, documentation et visuels — a été **développée
+par Claude** (Anthropic), modèle `claude-opus-5`, au cours d'une session Cowork,
+à partir du besoin exprimé par [@kemathy](https://github.com/kemathy) :
+transformer les réservations Lodgify en messages automatiques au personnel de
+ménage.
+
+Ce que cela implique concrètement, en toute transparence :
+
+- La suite de **28 tests** s'exécute contre une instance Home Assistant réelle
+  (2026.2), et les captures d'écran de ce dépôt proviennent d'une instance
+  réellement démarrée — pas de montage. Deux bugs ont d'ailleurs été trouvés
+  ainsi (voir le [changelog](CHANGELOG.md)).
+- En revanche, l'intégration n'a **pas encore été confrontée à un vrai compte
+  Lodgify**. Les réponses de l'API sont simulées à partir de sa documentation
+  publique. C'est précisément pour cela que le code lit les champs de manière
+  défensive (plusieurs orthographes acceptées) et que
+  [`tools/test_lodgify_api.py`](tools/test_lodgify_api.py) existe : il montre ce
+  que **ton** compte renvoie réellement.
+- Si un champ remonte vide ou un comportement te surprend, ce n'est pas
+  anormal — [ouvre une issue](https://github.com/kemathy/ha-lodgify/issues) avec
+  la sortie du script, l'ajustement est en général d'une ligne.
+
 ## Licence
 
 [MIT](LICENSE).

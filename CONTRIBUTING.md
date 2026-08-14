@@ -4,6 +4,14 @@ Merci de vouloir améliorer cette intégration. Le projet est francophone :
 issues, PR et commentaires de code en français ; identifiants de code en
 anglais.
 
+> **Origine du code** — la version initiale (code, tests, documentation et
+> visuels) a été développée par **Claude** (Anthropic), modèle `claude-opus-5`,
+> au cours d'une session Cowork. Elle est validée par 28 tests contre une
+> instance Home Assistant réelle, mais **pas encore confrontée à un vrai compte
+> Lodgify** : les contributions les plus utiles sont donc celles qui corrigent
+> l'écart entre la documentation de l'API et ce que les comptes renvoient
+> vraiment. Voir [Ajouter un mapping de champ Lodgify](#ajouter-un-mapping-de-champ-lodgify).
+
 ## Signaler un bug
 
 Ouvre une [issue](https://github.com/kemathy/ha-lodgify/issues) avec :

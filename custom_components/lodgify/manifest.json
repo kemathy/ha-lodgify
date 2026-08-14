@@ -1,7 +1,7 @@
 {
   "domain": "lodgify",
   "name": "Lodgify",
-  "codeowners": [],
+  "codeowners": ["@kemathy"],
   "config_flow": true,
   "documentation": "https://github.com/kemathy/ha-lodgify",
   "integration_type": "hub",

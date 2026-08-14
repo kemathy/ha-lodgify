@@ -6,6 +6,11 @@ Document destiné aux développeurs. Il décrit l'organisation du code, le flux 
 données et les décisions de conception — y compris celles qui pourraient
 surprendre.
 
+> Conception et rédaction : **Claude** (Anthropic), modèle `claude-opus-5`,
+> session Cowork. Les « décisions de conception » plus bas sont donc des choix
+> explicites, pas des accidents d'implémentation : elles sont documentées pour
+> pouvoir être remises en cause en connaissance de cause.
+
 ---
 
 ## Carte des modules
