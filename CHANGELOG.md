@@ -1,0 +1,66 @@
+# Changelog
+
+Format inspiré de [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/).
+Versionnage [SemVer](https://semver.org/lang/fr/).
+
+## [1.1.0] — 2026-08-14
+
+### Ajouté
+
+- **Moteur de planification paramétrable** (`scheduling.py`) :
+  - délai après le check-out ;
+  - durée du ménage ;
+  - marge avant le check-in suivant ;
+  - plage horaire de travail ;
+  - jours travaillés, avec report automatique ;
+  - report à la veille de l'arrivée quand le logement reste vide plus de
+    N jours.
+- **Réglages par logement** : toutes les options ci-dessus peuvent être
+  surchargées logement par logement, avec héritage des réglages globaux.
+- Écran d'options réorganisé en **menu à trois entrées** : Général,
+  Planification, Réglages d'un logement.
+- Nouveaux champs exposés sur chaque ménage : `departure_date`,
+  `duration_minutes`, `deadline`, `tight`, `schedule_reason`.
+- Priorité `urgent` étendue aux créneaux trop courts (`tight`).
+- Documentation complète dans `docs/` (installation, configuration,
+  planification, entités, services, automatisations, dépannage, architecture,
+  API Lodgify, développement).
+- 15 tests supplémentaires (26 au total).
+
+### Modifié
+
+- `build_cleanings` déplacé de `models.py` vers `scheduling.py` et prend
+  désormais un résolveur de règles par logement.
+- Les descriptions du calendrier des ménages et de la liste de tâches
+  affichent le créneau, la raison de planification et l'alerte de créneau
+  serré.
+
+## [1.0.0] — 2026-08-14
+
+### Ajouté
+
+- Première version.
+- Connexion à l'API publique Lodgify (v2) par clé API, avec flux de
+  configuration et ré-authentification.
+- Récupération des logements et des réservations (en cours, à venir, et
+  départs récents).
+- Déduction automatique des ménages à partir des départs, avec détection des
+  enchaînements le jour même.
+- Entités :
+  - `calendar.lodgify_menages` et un calendrier de réservations par logement ;
+  - `todo.lodgify_menages_a_faire`, liste cochable persistée localement ;
+  - capteurs globaux : ménages aujourd'hui, ménages demain, prochain ménage,
+    réservations à venir ;
+  - par logement : prochaine arrivée, prochain départ, prochain ménage,
+    voyageur actuel, occupé, ménage aujourd'hui.
+- Services `lodgify.get_cleanings`, `lodgify.get_bookings`,
+  `lodgify.mark_cleaning`, `lodgify.refresh`.
+- Évènements `lodgify_booking_new`, `lodgify_booking_changed`,
+  `lodgify_booking_cancelled`, `lodgify_cleaning_new`,
+  `lodgify_cleaning_removed`.
+- Diagnostics anonymisés.
+- Traductions française et anglaise.
+- Script autonome `tools/test_lodgify_api.py` pour valider une clé API.
+
+[1.1.0]: https://github.com/kemathy/ha-lodgify/releases/tag/v1.1.0
+[1.0.0]: https://github.com/kemathy/ha-lodgify/releases/tag/v1.0.0

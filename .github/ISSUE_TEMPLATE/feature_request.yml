@@ -1,0 +1,22 @@
+name: Proposer une évolution
+description: Une idée d'amélioration
+labels: [enhancement]
+body:
+  - type: textarea
+    id: need
+    attributes:
+      label: Le besoin
+      description: Quel problème concret cherches-tu à résoudre ?
+    validations:
+      required: true
+  - type: textarea
+    id: proposal
+    attributes:
+      label: La proposition
+    validations:
+      required: true
+  - type: textarea
+    id: alternatives
+    attributes:
+      label: Ce que tu as déjà essayé
+      description: Automatisation, template, autre intégration…

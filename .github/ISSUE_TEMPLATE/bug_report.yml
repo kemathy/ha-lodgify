@@ -1,0 +1,52 @@
+name: Signaler un bug
+description: Un comportement inattendu de l'intégration
+labels: [bug]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Merci de ne **jamais** joindre ta clé API Lodgify ni de données de voyageurs.
+  - type: input
+    id: ha_version
+    attributes:
+      label: Version de Home Assistant
+      placeholder: "2026.2.3"
+    validations:
+      required: true
+  - type: input
+    id: integration_version
+    attributes:
+      label: Version de l'intégration
+      description: Visible dans custom_components/lodgify/manifest.json
+      placeholder: "1.1.0"
+    validations:
+      required: true
+  - type: textarea
+    id: expected
+    attributes:
+      label: Comportement attendu / obtenu
+    validations:
+      required: true
+  - type: textarea
+    id: logs
+    attributes:
+      label: Logs en debug
+      description: custom_components.lodgify en niveau debug
+      render: text
+  - type: textarea
+    id: diagnostics
+    attributes:
+      label: Diagnostic
+      description: >-
+        Paramètres → Appareils et services → Lodgify → ⋮ → Télécharger les
+        diagnostics (le fichier est anonymisé automatiquement)
+      render: json
+  - type: checkboxes
+    id: checks
+    attributes:
+      label: Vérifications
+      options:
+        - label: J'ai lu docs/troubleshooting.md
+          required: true
+        - label: Ma sortie ne contient ni clé API ni données personnelles
+          required: true

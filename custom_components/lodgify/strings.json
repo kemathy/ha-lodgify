@@ -1,0 +1,118 @@
+{
+  "config": {
+    "step": {
+      "user": {
+        "title": "Connect to Lodgify",
+        "description": "Get your key from Lodgify: Settings → Public API.",
+        "data": {
+          "api_key": "API key"
+        }
+      },
+      "reauth_confirm": {
+        "title": "New Lodgify API key",
+        "data": {
+          "api_key": "API key"
+        }
+      }
+    },
+    "error": {
+      "cannot_connect": "Cannot reach the Lodgify API.",
+      "invalid_auth": "API key rejected. Check the key and that your plan includes the public API.",
+      "unknown": "Unexpected error."
+    },
+    "abort": {
+      "already_configured": "This Lodgify account is already configured.",
+      "reauth_successful": "API key updated."
+    }
+  },
+  "options": {
+    "step": {
+      "init": {
+        "title": "Lodgify options",
+        "menu_options": {
+          "general": "General (refresh, horizon)",
+          "schedule": "Cleaning scheduling",
+          "property": "Per-property settings"
+        }
+      },
+      "general": {
+        "title": "General",
+        "data": {
+          "scan_interval_minutes": "Refresh interval (minutes)",
+          "days_ahead": "Future horizon (days)",
+          "days_back": "History kept (days)",
+          "include_tentative": "Include tentative bookings"
+        }
+      },
+      "schedule": {
+        "title": "Cleaning scheduling",
+        "description": "Rules applied to every property (can be overridden per property).",
+        "data": {
+          "checkout_time": "Default check-out time",
+          "checkin_time": "Default check-in time",
+          "delay_after_checkout_minutes": "Delay after check-out (minutes)",
+          "cleaning_duration_minutes": "Cleaning duration (minutes)",
+          "margin_before_checkin_minutes": "Buffer before next check-in (minutes)",
+          "work_start": "Working hours start",
+          "work_end": "Working hours end",
+          "workdays": "Working days",
+          "defer_if_no_arrival_within_days": "Move to the day before arrival when it is more than N days away (0 = never)"
+        }
+      },
+      "property": {
+        "title": "Pick a property",
+        "data": {
+          "property_id": "Property"
+        }
+      },
+      "property_rules": {
+        "title": "Scheduling – {property}",
+        "description": "Uncheck \"Use global settings\" to customise this property.",
+        "data": {
+          "inherit": "Use global settings",
+          "checkout_time": "Default check-out time",
+          "checkin_time": "Default check-in time",
+          "delay_after_checkout_minutes": "Delay after check-out (minutes)",
+          "cleaning_duration_minutes": "Cleaning duration (minutes)",
+          "margin_before_checkin_minutes": "Buffer before next check-in (minutes)",
+          "work_start": "Working hours start",
+          "work_end": "Working hours end",
+          "workdays": "Working days",
+          "defer_if_no_arrival_within_days": "Move to the day before arrival when it is more than N days away (0 = never)"
+        }
+      }
+    }
+  },
+  "services": {
+    "refresh": {
+      "name": "Refresh",
+      "description": "Force an immediate refresh of Lodgify data."
+    },
+    "get_cleanings": {
+      "name": "List cleanings",
+      "description": "Returns computed cleanings for a period.",
+      "fields": {
+        "start_date": { "name": "Start date", "description": "Defaults to today." },
+        "end_date": { "name": "End date", "description": "Defaults to start + 7 days." },
+        "property_id": { "name": "Property", "description": "Lodgify property id." }
+      }
+    },
+    "get_bookings": {
+      "name": "List bookings",
+      "description": "Returns bookings overlapping a period.",
+      "fields": {
+        "start_date": { "name": "Start date", "description": "Defaults to today." },
+        "end_date": { "name": "End date", "description": "Defaults to start + 7 days." },
+        "property_id": { "name": "Property", "description": "Lodgify property id." }
+      }
+    },
+    "mark_cleaning": {
+      "name": "Mark cleaning",
+      "description": "Check or uncheck a cleaning.",
+      "fields": {
+        "uid": { "name": "Cleaning id", "description": "uid returned by get_cleanings." },
+        "done": { "name": "Done", "description": "True to check, false to uncheck." }
+      }
+    }
+  }
+}

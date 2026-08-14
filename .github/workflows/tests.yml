@@ -1,0 +1,37 @@
+name: Tests
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+jobs:
+  pytest:
+    name: pytest
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.13"
+          cache: pip
+
+      - name: Installer les dépendances
+        run: |
+          python -m pip install --upgrade pip
+          pip install -r requirements-test.txt
+
+      - name: Vérifier la syntaxe et les fichiers JSON
+        run: |
+          python -m compileall -q custom_components tools
+          python - <<'PY'
+          import glob, json
+          for f in glob.glob("custom_components/lodgify/**/*.json", recursive=True) + ["hacs.json"]:
+              json.load(open(f, encoding="utf-8"))
+              print("OK", f)
+          PY
+
+      - name: Tests
+        run: pytest -q

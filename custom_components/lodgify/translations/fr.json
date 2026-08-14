@@ -1,0 +1,118 @@
+{
+  "config": {
+    "step": {
+      "user": {
+        "title": "Connexion à Lodgify",
+        "description": "Récupère ta clé dans Lodgify : Paramètres → API publique.",
+        "data": {
+          "api_key": "Clé API"
+        }
+      },
+      "reauth_confirm": {
+        "title": "Nouvelle clé API Lodgify",
+        "data": {
+          "api_key": "Clé API"
+        }
+      }
+    },
+    "error": {
+      "cannot_connect": "Impossible de joindre l'API Lodgify.",
+      "invalid_auth": "Clé API refusée. Vérifie la clé et que ton abonnement inclut l'API publique.",
+      "unknown": "Erreur inattendue."
+    },
+    "abort": {
+      "already_configured": "Ce compte Lodgify est déjà configuré.",
+      "reauth_successful": "Clé API mise à jour."
+    }
+  },
+  "options": {
+    "step": {
+      "init": {
+        "title": "Options Lodgify",
+        "menu_options": {
+          "general": "Général (rafraîchissement, horizon)",
+          "schedule": "Planification des ménages",
+          "property": "Réglages d'un logement"
+        }
+      },
+      "general": {
+        "title": "Général",
+        "data": {
+          "scan_interval_minutes": "Intervalle de rafraîchissement (minutes)",
+          "days_ahead": "Horizon futur (jours)",
+          "days_back": "Historique conservé (jours)",
+          "include_tentative": "Inclure les réservations provisoires (tentative)"
+        }
+      },
+      "schedule": {
+        "title": "Planification des ménages",
+        "description": "Règles appliquées à tous les logements (surchargeables logement par logement).",
+        "data": {
+          "checkout_time": "Heure de départ par défaut",
+          "checkin_time": "Heure d'arrivée par défaut",
+          "delay_after_checkout_minutes": "Délai après le départ (minutes)",
+          "cleaning_duration_minutes": "Durée d'un ménage (minutes)",
+          "margin_before_checkin_minutes": "Marge avant l'arrivée suivante (minutes)",
+          "work_start": "Début de la plage de travail",
+          "work_end": "Fin de la plage de travail",
+          "workdays": "Jours travaillés",
+          "defer_if_no_arrival_within_days": "Reporter à la veille de l'arrivée si elle est à plus de N jours (0 = jamais)"
+        }
+      },
+      "property": {
+        "title": "Choisir un logement",
+        "data": {
+          "property_id": "Logement"
+        }
+      },
+      "property_rules": {
+        "title": "Planification – {property}",
+        "description": "Décoche « Utiliser les réglages globaux » pour personnaliser ce logement.",
+        "data": {
+          "inherit": "Utiliser les réglages globaux",
+          "checkout_time": "Heure de départ par défaut",
+          "checkin_time": "Heure d'arrivée par défaut",
+          "delay_after_checkout_minutes": "Délai après le départ (minutes)",
+          "cleaning_duration_minutes": "Durée d'un ménage (minutes)",
+          "margin_before_checkin_minutes": "Marge avant l'arrivée suivante (minutes)",
+          "work_start": "Début de la plage de travail",
+          "work_end": "Fin de la plage de travail",
+          "workdays": "Jours travaillés",
+          "defer_if_no_arrival_within_days": "Reporter à la veille de l'arrivée si elle est à plus de N jours (0 = jamais)"
+        }
+      }
+    }
+  },
+  "services": {
+    "refresh": {
+      "name": "Rafraîchir",
+      "description": "Force une récupération immédiate des données Lodgify."
+    },
+    "get_cleanings": {
+      "name": "Lister les ménages",
+      "description": "Renvoie les ménages calculés sur une période.",
+      "fields": {
+        "start_date": { "name": "Date de début", "description": "Par défaut aujourd'hui." },
+        "end_date": { "name": "Date de fin", "description": "Par défaut début + 7 jours." },
+        "property_id": { "name": "Logement", "description": "Identifiant Lodgify du logement." }
+      }
+    },
+    "get_bookings": {
+      "name": "Lister les réservations",
+      "description": "Renvoie les réservations chevauchant une période.",
+      "fields": {
+        "start_date": { "name": "Date de début", "description": "Par défaut aujourd'hui." },
+        "end_date": { "name": "Date de fin", "description": "Par défaut début + 7 jours." },
+        "property_id": { "name": "Logement", "description": "Identifiant Lodgify du logement." }
+      }
+    },
+    "mark_cleaning": {
+      "name": "Marquer un ménage",
+      "description": "Coche ou décoche un ménage.",
+      "fields": {
+        "uid": { "name": "Identifiant", "description": "Champ uid renvoyé par get_cleanings." },
+        "done": { "name": "Fait", "description": "Vrai pour cocher, faux pour décocher." }
+      }
+    }
+  }
+}

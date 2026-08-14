@@ -1,0 +1,67 @@
+refresh:
+  name: Rafraîchir
+  description: Force une récupération immédiate des données Lodgify.
+
+get_cleanings:
+  name: Lister les ménages
+  description: >-
+    Renvoie les ménages calculés sur une période. À utiliser avec
+    response_variable dans une automatisation.
+  fields:
+    start_date:
+      name: Date de début
+      description: Par défaut aujourd'hui.
+      required: false
+      example: "2026-08-14"
+      selector:
+        date:
+    end_date:
+      name: Date de fin
+      description: Par défaut début + 7 jours.
+      required: false
+      example: "2026-08-21"
+      selector:
+        date:
+    property_id:
+      name: Identifiant du logement
+      description: Limiter à un logement Lodgify.
+      required: false
+      selector:
+        text:
+
+get_bookings:
+  name: Lister les réservations
+  description: Renvoie les réservations chevauchant une période.
+  fields:
+    start_date:
+      name: Date de début
+      required: false
+      selector:
+        date:
+    end_date:
+      name: Date de fin
+      required: false
+      selector:
+        date:
+    property_id:
+      name: Identifiant du logement
+      required: false
+      selector:
+        text:
+
+mark_cleaning:
+  name: Marquer un ménage
+  description: Coche ou décoche un ménage dans la liste « Ménages à faire ».
+  fields:
+    uid:
+      name: Identifiant du ménage
+      description: Champ uid renvoyé par get_cleanings.
+      required: true
+      selector:
+        text:
+    done:
+      name: Fait
+      required: false
+      default: true
+      selector:
+        boolean:

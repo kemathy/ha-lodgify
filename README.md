@@ -1,0 +1,150 @@
+<!-- markdownlint-disable MD033 -->
+# Lodgify pour Home Assistant
+
+[![hacs][hacs-badge]][hacs-url]
+[![release][release-badge]][release-url]
+[![licence][license-badge]](LICENSE)
+
+Intégration personnalisée qui récupère les **réservations Lodgify** et en déduit
+automatiquement les **ménages à faire**, avec un moteur de planification
+paramétrable — pour piloter tes automatisations Home Assistant : messages au
+personnel de ménage, rappels, tableaux de bord.
+
+```text
+Lodgify (API v2)  ──▶  réservations  ──▶  moteur de planification  ──▶  calendrier + liste de tâches
+                                            (délais, plage horaire,        capteurs + évènements
+                                             jours chômés, marges)          ──▶  tes automatisations
+```
+
+> **Note importante** — l'API publique Lodgify n'expose **pas** le module
+> « Tâches » interne de Lodgify. Elle expose les logements, les réservations,
+> les disponibilités, les tarifs et la messagerie. Cette intégration reconstruit
+> donc les ménages à partir des **départs** de réservations. Voir
+> [docs/lodgify-api.md](docs/lodgify-api.md).
+
+---
+
+## Sommaire de la documentation
+
+### Pour les utilisateurs
+
+| Document | Contenu |
+|---|---|
+| [Installation](docs/installation.md) | Prérequis, clé API, HACS ou copie manuelle |
+| [Configuration](docs/configuration.md) | Toutes les options, globales et par logement |
+| [Planification des ménages](docs/scheduling.md) | Comment le créneau est calculé, avec exemples |
+| [Entités](docs/entities.md) | Référence complète des entités et de leurs attributs |
+| [Services & évènements](docs/services.md) | `lodgify.get_cleanings`, évènements du bus… |
+| [Recettes d'automatisation](docs/automations.md) | 12 exemples prêts à coller |
+| [Dépannage](docs/troubleshooting.md) | Erreurs courantes, logs, diagnostic |
+
+### Pour les développeurs
+
+| Document | Contenu |
+|---|---|
+| [Architecture](docs/architecture.md) | Modules, flux de données, décisions de conception |
+| [L'API Lodgify](docs/lodgify-api.md) | Endpoints utilisés, mapping des champs, limites |
+| [Développement](docs/development.md) | Environnement, tests, style, release |
+| [Contribuer](CONTRIBUTING.md) | Process de contribution |
+| [Changelog](CHANGELOG.md) | Historique des versions |
+
+---
+
+## Aperçu
+
+### Ce que tu obtiens
+
+**Entités globales** — un calendrier de tous les ménages, une liste de tâches
+cochable, et des capteurs de synthèse (ménages aujourd'hui / demain, prochain
+ménage, réservations à venir).
+
+**Par logement** — un calendrier de réservations, la prochaine arrivée, le
+prochain départ, le prochain ménage, le voyageur actuel, et deux capteurs
+binaires (occupé, ménage aujourd'hui).
+
+**Services** — `lodgify.get_cleanings` et `lodgify.get_bookings` renvoient des
+données structurées à injecter dans un message ; `lodgify.mark_cleaning` coche
+un ménage ; `lodgify.refresh` force une mise à jour.
+
+**Évènements** — `lodgify_booking_new`, `lodgify_booking_changed`,
+`lodgify_booking_cancelled`, `lodgify_cleaning_new`, `lodgify_cleaning_removed`.
+
+### Le moteur de planification en une phrase
+
+Chaque départ produit un ménage, placé selon : *délai après le check-out →
+durée → marge avant le check-in suivant*, contraint par une **plage horaire de
+travail** et des **jours travaillés**, avec un **report optionnel à la veille de
+l'arrivée** quand le logement reste vide longtemps — le tout réglable
+globalement **et logement par logement**.
+
+Détails et exemples : [docs/scheduling.md](docs/scheduling.md).
+
+---
+
+## Installation rapide
+
+1. Récupère ta clé API : Lodgify → **Paramètres → API publique**.
+2. Vérifie-la (facultatif mais recommandé) :
+
+   ```bash
+   pip install requests
+   python3 tools/test_lodgify_api.py TA_CLE_API
+   ```
+
+3. HACS → **Dépôts personnalisés** → `https://github.com/kemathy/ha-lodgify`,
+   catégorie **Integration** → installer → redémarrer Home Assistant.
+4. **Paramètres → Appareils et services → Ajouter une intégration → Lodgify**.
+
+Procédure complète : [docs/installation.md](docs/installation.md).
+
+---
+
+## Exemple : le planning du lendemain envoyé chaque soir
+
+```yaml
+alias: Ménage – planning de demain
+triggers:
+  - trigger: time
+    at: "18:00:00"
+actions:
+  - action: lodgify.get_cleanings
+    data:
+      start_date: "{{ (now() + timedelta(days=1)).date() }}"
+      end_date: "{{ (now() + timedelta(days=1)).date() }}"
+    response_variable: menages
+  - condition: template
+    value_template: "{{ menages.count > 0 }}"
+  - action: notify.mobile_app_telephone_menage
+    data:
+      title: "Ménages de demain ({{ menages.count }})"
+      message: >-
+        {% for m in menages.cleanings %}
+        • {{ m.property_name }} — {{ m.start[11:16] }} → {{ m.end[11:16] }}
+        {%- if m.turnover %} ⚠️ ARRIVÉE LE JOUR MÊME ({{ m.guest_count_in }} pers.){% endif %}
+        {% endfor %}
+```
+
+11 autres recettes : [docs/automations.md](docs/automations.md).
+
+---
+
+## Compatibilité
+
+| | |
+|---|---|
+| Home Assistant | 2024.6 ou plus récent (testé jusqu'à 2026.2) |
+| Lodgify | Abonnement incluant l'**API publique** |
+| Dépendances Python | aucune (utilise `aiohttp` fourni par Home Assistant) |
+| Classe IoT | `cloud_polling` (15 min par défaut) |
+
+## Licence
+
+[MIT](LICENSE).
+
+Ce projet n'est ni affilié ni approuvé par Lodgify.
+
+[hacs-badge]: https://img.shields.io/badge/HACS-Custom-41BDF5.svg
+[hacs-url]: https://hacs.xyz
+[release-badge]: https://img.shields.io/github/v/release/kemathy/ha-lodgify?display_name=tag
+[release-url]: https://github.com/kemathy/ha-lodgify/releases
+[license-badge]: https://img.shields.io/badge/licence-MIT-blue.svg

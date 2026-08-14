@@ -1,0 +1,12 @@
+{
+  "domain": "lodgify",
+  "name": "Lodgify",
+  "codeowners": [],
+  "config_flow": true,
+  "documentation": "https://github.com/kemathy/ha-lodgify",
+  "integration_type": "hub",
+  "iot_class": "cloud_polling",
+  "issue_tracker": "https://github.com/kemathy/ha-lodgify/issues",
+  "requirements": [],
+  "version": "1.0.0"
+}

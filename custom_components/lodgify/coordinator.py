@@ -1,0 +1,264 @@
+"""Coordinateur de mise à jour des données Lodgify."""
+
+from __future__ import annotations
+
+import logging
+from dataclasses import dataclass, field
+from datetime import date, datetime, timedelta
+from typing import Any
+
+from homeassistant.config_entries import ConfigEntry
+from homeassistant.core import HomeAssistant
+from homeassistant.exceptions import ConfigEntryAuthFailed
+from homeassistant.helpers.aiohttp_client import async_get_clientsession
+from homeassistant.helpers.update_coordinator import DataUpdateCoordinator, UpdateFailed
+from homeassistant.util import dt as dt_util
+
+from .api import LodgifyApiError, LodgifyAuthError, LodgifyClient
+from .const import (
+    CONF_API_KEY,
+    CONF_CHECKIN_TIME,
+    CONF_CHECKOUT_TIME,
+    CONF_CLEANING_DURATION,
+    CONF_DAYS_AHEAD,
+    CONF_DAYS_BACK,
+    CONF_DEFER_DAYS,
+    CONF_DELAY_AFTER_CHECKOUT,
+    CONF_INCLUDE_TENTATIVE,
+    CONF_MARGIN_BEFORE_CHECKIN,
+    CONF_PROPERTY_RULES,
+    CONF_SCAN_INTERVAL_MINUTES,
+    CONF_WORKDAYS,
+    CONF_WORK_END,
+    CONF_WORK_START,
+    DEFAULT_CHECKIN_TIME,
+    DEFAULT_CHECKOUT_TIME,
+    DEFAULT_CLEANING_DURATION,
+    DEFAULT_DAYS_AHEAD,
+    DEFAULT_DAYS_BACK,
+    DEFAULT_DEFER_DAYS,
+    DEFAULT_DELAY_AFTER_CHECKOUT,
+    DEFAULT_INCLUDE_TENTATIVE,
+    DEFAULT_MARGIN_BEFORE_CHECKIN,
+    DEFAULT_SCAN_INTERVAL_MINUTES,
+    DEFAULT_WORKDAYS,
+    DEFAULT_WORK_END,
+    DEFAULT_WORK_START,
+    DOMAIN,
+    EVENT_BOOKING_CANCELLED,
+    EVENT_BOOKING_CHANGED,
+    EVENT_BOOKING_NEW,
+    EVENT_CLEANING_NEW,
+    EVENT_CLEANING_REMOVED,
+)
+from .models import Booking, Cleaning, normalize_booking, normalize_property
+from .scheduling import CleaningRules, build_cleanings
+
+_LOGGER = logging.getLogger(__name__)
+
+
+@dataclass(slots=True)
+class LodgifyData:
+    """Instantané des données Lodgify."""
+
+    properties: dict[str, dict[str, Any]] = field(default_factory=dict)
+    bookings: list[Booking] = field(default_factory=list)
+    cleanings: list[Cleaning] = field(default_factory=list)
+    last_success: datetime | None = None
+
+    def bookings_for(self, property_id: str) -> list[Booking]:
+        return [b for b in self.bookings if b.property_id == property_id]
+
+    def cleanings_for(self, property_id: str) -> list[Cleaning]:
+        return [c for c in self.cleanings if c.property_id == property_id]
+
+
+class LodgifyCoordinator(DataUpdateCoordinator[LodgifyData]):
+    """Récupère périodiquement logements + réservations et calcule les ménages."""
+
+    def __init__(self, hass: HomeAssistant, entry: ConfigEntry) -> None:
+        self.entry = entry
+        self.client = LodgifyClient(
+            async_get_clientsession(hass), entry.data[CONF_API_KEY]
+        )
+        self._previous: dict[str, Booking] = {}
+        self._previous_cleanings: set[str] = set()
+        self._first_run = True
+
+        super().__init__(
+            hass,
+            _LOGGER,
+            name=DOMAIN,
+            update_interval=timedelta(minutes=self._opt(
+                CONF_SCAN_INTERVAL_MINUTES, DEFAULT_SCAN_INTERVAL_MINUTES
+            )),
+        )
+
+    # -- Options ------------------------------------------------------------
+
+    def _opt(self, key: str, default: Any) -> Any:
+        return self.entry.options.get(key, self.entry.data.get(key, default))
+
+    @property
+    def include_tentative(self) -> bool:
+        return bool(self._opt(CONF_INCLUDE_TENTATIVE, DEFAULT_INCLUDE_TENTATIVE))
+
+    @property
+    def days_ahead(self) -> int:
+        return int(self._opt(CONF_DAYS_AHEAD, DEFAULT_DAYS_AHEAD))
+
+    @property
+    def days_back(self) -> int:
+        return int(self._opt(CONF_DAYS_BACK, DEFAULT_DAYS_BACK))
+
+    @property
+    def global_rules(self) -> CleaningRules:
+        """Règles de planification globales."""
+        options = {
+            CONF_CHECKOUT_TIME: self._opt(CONF_CHECKOUT_TIME, DEFAULT_CHECKOUT_TIME),
+            CONF_CHECKIN_TIME: self._opt(CONF_CHECKIN_TIME, DEFAULT_CHECKIN_TIME),
+            CONF_CLEANING_DURATION: self._opt(
+                CONF_CLEANING_DURATION, DEFAULT_CLEANING_DURATION
+            ),
+            CONF_DELAY_AFTER_CHECKOUT: self._opt(
+                CONF_DELAY_AFTER_CHECKOUT, DEFAULT_DELAY_AFTER_CHECKOUT
+            ),
+            CONF_MARGIN_BEFORE_CHECKIN: self._opt(
+                CONF_MARGIN_BEFORE_CHECKIN, DEFAULT_MARGIN_BEFORE_CHECKIN
+            ),
+            CONF_WORK_START: self._opt(CONF_WORK_START, DEFAULT_WORK_START),
+            CONF_WORK_END: self._opt(CONF_WORK_END, DEFAULT_WORK_END),
+            CONF_WORKDAYS: self._opt(CONF_WORKDAYS, DEFAULT_WORKDAYS),
+            CONF_DEFER_DAYS: self._opt(CONF_DEFER_DAYS, DEFAULT_DEFER_DAYS),
+        }
+        return CleaningRules.from_options(options)
+
+    def rules_for(self, property_id: str) -> CleaningRules:
+        """Règles applicables à un logement (surcharges éventuelles)."""
+        base = self.global_rules
+        overrides = (self._opt(CONF_PROPERTY_RULES, {}) or {}).get(str(property_id))
+        if not overrides:
+            return base
+        return CleaningRules.from_options(overrides, base)
+
+    # -- Mise à jour --------------------------------------------------------
+
+    async def _async_update_data(self) -> LodgifyData:
+        try:
+            raw_properties = await self.client.async_get_properties()
+            properties = {}
+            for item in raw_properties:
+                prop = normalize_property(item)
+                if prop["id"]:
+                    properties[prop["id"]] = prop
+
+            raw_bookings: dict[str, dict[str, Any]] = {}
+            for stay_filter in ("Current", "Upcoming"):
+                for item in await self.client.async_get_bookings(stay_filter=stay_filter):
+                    key = str(item.get("id") or item.get("Id") or id(item))
+                    raw_bookings[key] = item
+
+            # Départs récents (pour le ménage d'hier / d'avant-hier)
+            today = dt_util.now().date()
+            for offset in range(1, max(self.days_back, 0) + 1):
+                day = today - timedelta(days=offset)
+                try:
+                    items = await self.client.async_get_bookings(
+                        stay_filter="DepartureDate",
+                        stay_filter_date=day.isoformat(),
+                    )
+                except LodgifyApiError as err:  # filtre non supporté : on ignore
+                    _LOGGER.debug("Départs du %s indisponibles : %s", day, err)
+                    continue
+                for item in items:
+                    key = str(item.get("id") or item.get("Id") or id(item))
+                    raw_bookings.setdefault(key, item)
+
+        except LodgifyAuthError as err:
+            raise ConfigEntryAuthFailed(str(err)) from err
+        except LodgifyApiError as err:
+            raise UpdateFailed(str(err)) from err
+
+        horizon = today + timedelta(days=self.days_ahead)
+        floor = today - timedelta(days=max(self.days_back, 0))
+
+        bookings: list[Booking] = []
+        for item in raw_bookings.values():
+            booking = normalize_booking(item)
+            if booking is None or not booking.departure:
+                continue
+            if booking.departure < floor:
+                continue
+            if booking.arrival and booking.arrival > horizon:
+                continue
+            if not booking.property_name and booking.property_id in properties:
+                booking.property_name = properties[booking.property_id]["name"]
+            bookings.append(booking)
+
+        bookings.sort(key=lambda b: (b.arrival or date.min, b.property_name))
+
+        tz = dt_util.get_default_time_zone()
+        cleanings = build_cleanings(
+            bookings,
+            properties,
+            self.rules_for,
+            include_tentative=self.include_tentative,
+            tz=tz,
+        )
+
+        data = LodgifyData(
+            properties=properties,
+            bookings=bookings,
+            cleanings=cleanings,
+            last_success=dt_util.utcnow(),
+        )
+        self._fire_events(data)
+        return data
+
+    # -- Évènements ---------------------------------------------------------
+
+    def _fire_events(self, data: LodgifyData) -> None:
+        current = {b.id: b for b in data.bookings}
+        current_cleanings = {c.uid: c for c in data.cleanings}
+
+        if self._first_run:
+            self._first_run = False
+            self._previous = current
+            self._previous_cleanings = set(current_cleanings)
+            return
+
+        for booking_id, booking in current.items():
+            old = self._previous.get(booking_id)
+            if old is None:
+                self.hass.bus.async_fire(EVENT_BOOKING_NEW, booking.as_dict())
+                continue
+            if (
+                old.arrival != booking.arrival
+                or old.departure != booking.departure
+                or old.status != booking.status
+            ):
+                payload = booking.as_dict()
+                payload["previous"] = {
+                    "arrival": old.arrival.isoformat() if old.arrival else None,
+                    "departure": old.departure.isoformat() if old.departure else None,
+                    "status": old.status,
+                }
+                event = (
+                    EVENT_BOOKING_CANCELLED
+                    if booking.status in ("declined", "cancelled", "canceled")
+                    else EVENT_BOOKING_CHANGED
+                )
+                self.hass.bus.async_fire(event, payload)
+
+        for booking_id, old in self._previous.items():
+            if booking_id not in current and old.departure and old.departure >= dt_util.now().date():
+                self.hass.bus.async_fire(EVENT_BOOKING_CANCELLED, old.as_dict())
+
+        for uid, cleaning in current_cleanings.items():
+            if uid not in self._previous_cleanings:
+                self.hass.bus.async_fire(EVENT_CLEANING_NEW, cleaning.as_dict())
+        for uid in self._previous_cleanings - set(current_cleanings):
+            self.hass.bus.async_fire(EVENT_CLEANING_REMOVED, {"uid": uid})
+
+        self._previous = current
+        self._previous_cleanings = set(current_cleanings)
