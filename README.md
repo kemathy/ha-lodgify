@@ -46,6 +46,7 @@ Lodgify (API v2)  ──▶  réservations  ──▶  moteur de planification  
 | [Services & évènements](docs/services.md) | `lodgify.get_cleanings`, évènements du bus… |
 | [Recettes d'automatisation](docs/automations.md) | 12 exemples prêts à coller |
 | [Dépannage](docs/troubleshooting.md) | Erreurs courantes, logs, diagnostic |
+| [Feuille de route](docs/roadmap.md) | Ce qui arrive ensuite, à commencer par WhatsApp |
 
 ### Pour les développeurs
 
@@ -153,6 +154,18 @@ actions:
 
 ---
 
+## Feuille de route
+
+**🚧 Prochain chantier : l'envoi WhatsApp au personnel de ménage.** L'intégration
+sait déjà *quoi* envoyer et *quand* ; il manque le canal que l'équipe utilise
+vraiment. Objectif : le planning du lendemain, les alertes d'enchaînement et les
+annulations directement en WhatsApp — et, dans l'autre sens, une réponse
+« fait » qui coche la tâche dans Home Assistant.
+
+Les pistes techniques, les contraintes de l'API WhatsApp (fenêtre de 24 h,
+modèles pré-approuvés) et les décisions à trancher sont détaillées dans
+[docs/roadmap.md](docs/roadmap.md).
+
 ## Compatibilité
 
 | | |
@@ -170,21 +183,21 @@ par Claude** (Anthropic), modèle `claude-opus-5`, au cours d'une session Cowork
 transformer les réservations Lodgify en messages automatiques au personnel de
 ménage.
 
-Ce que cela implique concrètement, en toute transparence :
+Comment elle a été validée :
 
 - La suite de **28 tests** s'exécute contre une instance Home Assistant réelle
   (2026.2), et les captures d'écran de ce dépôt proviennent d'une instance
   réellement démarrée — pas de montage. Deux bugs ont d'ailleurs été trouvés
   ainsi (voir le [changelog](CHANGELOG.md)).
-- En revanche, l'intégration n'a **pas encore été confrontée à un vrai compte
-  Lodgify**. Les réponses de l'API sont simulées à partir de sa documentation
-  publique. C'est précisément pour cela que le code lit les champs de manière
-  défensive (plusieurs orthographes acceptées) et que
-  [`tools/test_lodgify_api.py`](tools/test_lodgify_api.py) existe : il montre ce
-  que **ton** compte renvoie réellement.
-- Si un champ remonte vide ou un comportement te surprend, ce n'est pas
-  anormal — [ouvre une issue](https://github.com/kemathy/ha-lodgify/issues) avec
-  la sortie du script, l'ajustement est en général d'une ligne.
+- ✅ **Testée le 15 août 2026 avec une vraie clé API Lodgify, sur un compte
+  réel : l'intégration fonctionne.** Logements, réservations et ménages sont
+  correctement récupérés et planifiés.
+- Le code reste volontairement tolérant sur les noms de champs (plusieurs
+  orthographes acceptées), car les comptes Lodgify ne renvoient pas tous
+  exactement la même chose. Si un champ remonte vide chez toi,
+  [`tools/test_lodgify_api.py`](tools/test_lodgify_api.py) montre ce que **ton**
+  compte renvoie réellement — [ouvre une issue](https://github.com/kemathy/ha-lodgify/issues)
+  avec sa sortie, l'ajustement est en général d'une ligne.
 
 ## Licence
 

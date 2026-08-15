@@ -6,6 +6,11 @@ Ce que l'intégration utilise, ce qu'elle n'utilise pas, et pourquoi.
 
 Documentation officielle : <https://docs.lodgify.com>
 
+> ✅ Les endpoints décrits ici ont été **exercés avec succès contre un vrai
+> compte Lodgify** le 15 août 2026. Le mapping des champs plus bas reste
+> volontairement tolérant : rien ne garantit que tous les comptes renvoient
+> exactement les mêmes clés.
+
 ---
 
 ## Authentification

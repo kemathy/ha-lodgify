@@ -9,10 +9,10 @@
 > Les conventions décrites ci-dessous sont celles suivies à la création : les
 > respecter garde le code homogène.
 >
-> Point d'attention pour tout mainteneur : l'API Lodgify n'a été exercée que via
-> un **serveur simulé** construit d'après sa documentation publique. Le
-> comportement face à un vrai compte reste à confirmer — c'est le premier
-> endroit où chercher en cas d'anomalie.
+> **Validation** : 28 tests automatisés contre une instance Home Assistant
+> réelle, plus un test manuel réussi sur un **vrai compte Lodgify** le
+> 15 août 2026. La suite de tests, elle, continue de s'appuyer sur un serveur
+> simulé : c'est volontaire, elle doit rester rapide et hors-ligne.
 
 ## Environnement
 

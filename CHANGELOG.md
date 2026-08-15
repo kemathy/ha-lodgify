@@ -3,6 +3,21 @@
 Format inspiré de [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/).
 Versionnage [SemVer](https://semver.org/lang/fr/).
 
+## [Non publié]
+
+### Validé
+
+- **Test réussi sur un vrai compte Lodgify** (15 août 2026) : clé API acceptée,
+  logements et réservations correctement récupérés, ménages planifiés. La
+  documentation ne porte plus la réserve « jamais confrontée à un compte réel ».
+
+### Ajouté
+
+- [`docs/roadmap.md`](docs/roadmap.md) — feuille de route, avec en premier
+  chantier l'**envoi WhatsApp au personnel de ménage** : pistes techniques
+  comparées, contrainte de la fenêtre de 24 h et des modèles pré-approuvés,
+  boucle de retour « fait » → `lodgify.mark_cleaning`, décisions à trancher.
+
 ## [1.1.0] — 2026-08-14
 
 ### Ajouté
@@ -74,5 +89,6 @@ Versionnage [SemVer](https://semver.org/lang/fr/).
 - Traductions française et anglaise.
 - Script autonome `tools/test_lodgify_api.py` pour valider une clé API.
 
+[Non publié]: https://github.com/kemathy/ha-lodgify/compare/v1.1.0...main
 [1.1.0]: https://github.com/kemathy/ha-lodgify/releases/tag/v1.1.0
 [1.0.0]: https://github.com/kemathy/ha-lodgify/releases/tag/v1.0.0

@@ -7,10 +7,16 @@ anglais.
 > **Origine du code** — la version initiale (code, tests, documentation et
 > visuels) a été développée par **Claude** (Anthropic), modèle `claude-opus-5`,
 > au cours d'une session Cowork. Elle est validée par 28 tests contre une
-> instance Home Assistant réelle, mais **pas encore confrontée à un vrai compte
-> Lodgify** : les contributions les plus utiles sont donc celles qui corrigent
-> l'écart entre la documentation de l'API et ce que les comptes renvoient
-> vraiment. Voir [Ajouter un mapping de champ Lodgify](#ajouter-un-mapping-de-champ-lodgify).
+> instance Home Assistant réelle, et **testée avec succès sur un vrai compte
+> Lodgify le 15 août 2026**.
+>
+> Les comptes Lodgify ne renvoient pas tous exactement les mêmes champs : si le
+> tien diffère, c'est la contribution la plus simple et la plus utile à faire —
+> voir [Ajouter un mapping de champ Lodgify](#ajouter-un-mapping-de-champ-lodgify).
+
+Les évolutions envisagées sont listées dans
+[docs/roadmap.md](docs/roadmap.md) — le prochain chantier est l'envoi WhatsApp
+au personnel de ménage.
 
 ## Signaler un bug
 
