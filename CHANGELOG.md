@@ -3,7 +3,7 @@
 Format inspiré de [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/).
 Versionnage [SemVer](https://semver.org/lang/fr/).
 
-## [Non publié]
+## [1.2.0] — 2026-08-15
 
 ### Validé
 
@@ -37,7 +37,7 @@ Versionnage [SemVer](https://semver.org/lang/fr/).
   `code_acces.yaml`.
 - [`docs/stay-automation.md`](docs/stay-automation.md) — chauffage, codes
   d'accès, formule de préchauffage et recettes.
-- 17 tests supplémentaires (45 au total).
+- 19 tests supplémentaires (47 au total).
 - [`docs/roadmap.md`](docs/roadmap.md) — feuille de route, avec en premier
   chantier l'**envoi WhatsApp au personnel de ménage** : pistes techniques
   comparées, contrainte de la fenêtre de 24 h et des modèles pré-approuvés,
@@ -114,6 +114,6 @@ Versionnage [SemVer](https://semver.org/lang/fr/).
 - Traductions française et anglaise.
 - Script autonome `tools/test_lodgify_api.py` pour valider une clé API.
 
-[Non publié]: https://github.com/kemathy/ha-lodgify/compare/v1.1.0...main
+[1.2.0]: https://github.com/kemathy/ha-lodgify/releases/tag/v1.2.0
 [1.1.0]: https://github.com/kemathy/ha-lodgify/releases/tag/v1.1.0
 [1.0.0]: https://github.com/kemathy/ha-lodgify/releases/tag/v1.0.0
