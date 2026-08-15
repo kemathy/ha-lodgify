@@ -110,6 +110,42 @@ mobile ou une réponse à une notification actionnable.
 
 ---
 
+### `lodgify.set_access_code`
+
+Associe un code d'accès à une réservation. Le code est stocké **localement**
+dans Home Assistant, jamais renvoyé à Lodgify.
+
+| Paramètre | Type | Requis | Description |
+|---|---|---|---|
+| `booking_id` | texte | oui | Identifiant Lodgify de la réservation |
+| `code` | texte | oui | Le code de la serrure ou de la boîte à clés |
+| `valid_from` | datetime | non | Début de validité |
+| `valid_until` | datetime | non | Fin de validité |
+| `provider` | texte | non | `igloohome`, `nuki`, `ttlock`… |
+
+```yaml
+action: lodgify.set_access_code
+data:
+  booking_id: "1041"
+  code: "482913"
+  provider: igloohome
+  valid_from: "2026-08-20 16:00:00"
+  valid_until: "2026-08-27 10:00:00"
+```
+
+Le capteur `sensor.<logement>_code_acces` reflète aussitôt le changement.
+
+### `lodgify.clear_access_code`
+
+Retire le code d'une réservation, et réarme l'évènement
+`lodgify_access_code_needed` pour celle-ci.
+
+```yaml
+action: lodgify.clear_access_code
+data:
+  booking_id: "1041"
+```
+
 ### `lodgify.refresh`
 
 Force une récupération immédiate des données, sans attendre l'intervalle.
@@ -137,6 +173,8 @@ chaque redémarrage déclencherait une avalanche de notifications.
 | `lodgify_booking_cancelled` | Statut passé à refusé/annulé, ou réservation disparue alors qu'elle était à venir |
 | `lodgify_cleaning_new` | Un ménage apparaît au planning |
 | `lodgify_cleaning_removed` | Un ménage disparaît |
+| `lodgify_stay_phase_changed` | Un logement change de phase de séjour |
+| `lodgify_access_code_needed` | Une arrivée approche sans code enregistré |
 
 ### Données transmises
 
@@ -162,6 +200,31 @@ data:
 `lodgify_cleaning_new` transporte tous les
 [champs du ménage](scheduling.md#champs-produits).
 `lodgify_cleaning_removed` ne transporte que `{ uid }`.
+
+`lodgify_stay_phase_changed` transporte l'état complet du cycle de séjour, plus
+`previous_phase` :
+
+```yaml
+event_type: lodgify_stay_phase_changed
+data:
+  property_id: "10"
+  property_name: Gîte du Lac
+  phase: preparation
+  previous_phase: vacant
+  since: "2026-08-20T07:00:00+02:00"
+  until: "2026-08-20T16:00:00+02:00"
+  preheat_hours: 9
+  outdoor_temperature: 5
+  target_temperature: 20
+  next_guest_name: Martin
+```
+
+`lodgify_access_code_needed` transporte `booking_id`, `property_id`,
+`property_name`, `arrival`, `departure`, `guest_name` et la réservation
+complète sous `booking`. Il n'est déclenché **qu'une fois par réservation** —
+sauf si son code est supprimé avec `lodgify.clear_access_code`.
+
+Voir [Cycle de séjour](stay-automation.md).
 
 ### Quand un ménage est-il « nouveau » ?
 

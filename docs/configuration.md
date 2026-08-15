@@ -11,7 +11,8 @@ L'écran de configuration présente un **menu à trois entrées**.
 Configurer
 ├── Général ................... rafraîchissement, horizon, statuts
 ├── Planification des ménages . règles appliquées à tous les logements
-└── Réglages d'un logement .... surcharges pour un logement précis
+├── Cycle de séjour ........... préchauffage, consignes, code d'accès
+└── Réglages d'un logement .... surcharges, au choix planification ou séjour
 ```
 
 ![Menu des options](../assets/screenshot-options.png)
@@ -104,21 +105,46 @@ délai 0 · durée 90 · marge 30 · plage 10:00–18:00 · tous les jours · re
 
 ---
 
-## 3. Réglages d'un logement
+## 3. Cycle de séjour
 
-Même formulaire, appliqué à un seul logement.
+Chauffage avant l'arrivée et code d'accès. Toutes ces options sont détaillées,
+avec la formule de préchauffage et des exemples chiffrés, dans
+[Cycle de séjour](stay-automation.md).
+
+| Option | Clé interne | Défaut |
+|---|---|---|
+| Durée de préchauffage (heures) | `preheat_hours` | `4` |
+| Adapter à la température extérieure | `preheat_adaptive` | `non` |
+| Capteur de température extérieure | `preheat_outdoor_entity` | — |
+| Température de référence | `preheat_reference_temp` | `15` |
+| Heures par degré sous la référence | `preheat_hours_per_degree` | `0.5` |
+| Durée minimale / maximale | `preheat_hours_min` / `_max` | `1` / `24` |
+| Piloter directement le thermostat | `climate_control` | `non` |
+| Thermostat à piloter | `climate_entity` | — |
+| Consigne confort | `temp_comfort` | `20` |
+| Consigne pendant le ménage | `temp_cleaning` | `18` |
+| Consigne hors-gel | `temp_vacant` | `12` |
+| Demander un code N jours avant | `access_code_lead_days` | `2` |
+
+Tout est désactivé par défaut : sans capteur extérieur ni pilotage direct
+coché, l'intégration se contente d'exposer les phases.
+
+## 4. Réglages d'un logement
+
+Les mêmes formulaires, appliqués à un seul logement.
 
 1. Menu → **Réglages d'un logement**
 2. Choisis le logement dans la liste déroulante
-3. Décoche **« Utiliser les réglages globaux »**
-4. Ajuste les valeurs → **Valider**
+3. Choisis **Planification des ménages** ou **Cycle de séjour**
+4. Décoche **« Utiliser les réglages globaux »**
+5. Ajuste les valeurs → **Valider**
 
 Les valeurs pré-remplies sont celles des réglages **globaux** : tu ne modifies
 que ce qui diffère. Pour supprimer une surcharge, reviens sur l'écran et
 **recoche** « Utiliser les réglages globaux ».
 
-Toutes les options de la section 2 sont surchargeables, y compris les jours
-travaillés et le report.
+Toutes les options des sections 2 et 3 sont surchargeables, y compris les jours
+travaillés, le report, le thermostat et les consignes.
 
 > **Exemple** — la grande maison demande 4 h de ménage et n'est jamais faite le
 > dimanche ; le studio se fait en 1 h 30, tous les jours. Deux surcharges, et
@@ -127,13 +153,18 @@ travaillés et le report.
 ### Stockage
 
 Les surcharges sont enregistrées dans les options de l'entrée de configuration,
-sous la clé `property_rules`, indexées par identifiant Lodgify du logement :
+sous les clés `property_rules` (planification) et `stay_rules` (cycle de
+séjour), indexées par identifiant Lodgify du logement :
 
 ```json
 {
   "property_rules": {
     "10": { "cleaning_duration_minutes": 240, "workdays": ["mon","tue","wed","thu","fri","sat"] },
     "11": { "cleaning_duration_minutes": 90 }
+  },
+  "stay_rules": {
+    "10": { "preheat_hours": 10, "climate_entity": "climate.gite_du_lac" },
+    "11": { "preheat_hours": 2 }
   }
 }
 ```

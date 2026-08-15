@@ -11,11 +11,13 @@ from homeassistant.config_entries import ConfigEntry
 from homeassistant.core import HomeAssistant
 from homeassistant.exceptions import ConfigEntryAuthFailed
 from homeassistant.helpers.aiohttp_client import async_get_clientsession
+from homeassistant.helpers.storage import Store
 from homeassistant.helpers.update_coordinator import DataUpdateCoordinator, UpdateFailed
 from homeassistant.util import dt as dt_util
 
 from .api import LodgifyApiError, LodgifyAuthError, LodgifyClient
 from .const import (
+    CONF_ACCESS_CODE_LEAD_DAYS,
     CONF_API_KEY,
     CONF_CHECKIN_TIME,
     CONF_CHECKOUT_TIME,
@@ -25,13 +27,28 @@ from .const import (
     CONF_DEFER_DAYS,
     CONF_DELAY_AFTER_CHECKOUT,
     CONF_INCLUDE_TENTATIVE,
+    CONF_CLIMATE_CONTROL,
+    CONF_CLIMATE_ENTITY,
     CONF_MARGIN_BEFORE_CHECKIN,
+    CONF_PREHEAT_ADAPTIVE,
+    CONF_PREHEAT_HOURS,
+    CONF_PREHEAT_HOURS_MAX,
+    CONF_PREHEAT_HOURS_MIN,
+    CONF_PREHEAT_HOURS_PER_DEGREE,
+    CONF_PREHEAT_OUTDOOR_ENTITY,
+    CONF_PREHEAT_REFERENCE_TEMP,
     CONF_PROPERTY_RULES,
     CONF_SCAN_INTERVAL_MINUTES,
+    CONF_STAY_RULES,
+    CONF_TEMP_CLEANING,
+    CONF_TEMP_COMFORT,
+    CONF_TEMP_VACANT,
     CONF_WORKDAYS,
     CONF_WORK_END,
     CONF_WORK_START,
+    DEFAULT_ACCESS_CODE_LEAD_DAYS,
     DEFAULT_CHECKIN_TIME,
+    DEFAULT_CLIMATE_CONTROL,
     DEFAULT_CHECKOUT_TIME,
     DEFAULT_CLEANING_DURATION,
     DEFAULT_DAYS_AHEAD,
@@ -40,7 +57,16 @@ from .const import (
     DEFAULT_DELAY_AFTER_CHECKOUT,
     DEFAULT_INCLUDE_TENTATIVE,
     DEFAULT_MARGIN_BEFORE_CHECKIN,
+    DEFAULT_PREHEAT_ADAPTIVE,
+    DEFAULT_PREHEAT_HOURS,
+    DEFAULT_PREHEAT_HOURS_MAX,
+    DEFAULT_PREHEAT_HOURS_MIN,
+    DEFAULT_PREHEAT_HOURS_PER_DEGREE,
+    DEFAULT_PREHEAT_REFERENCE_TEMP,
     DEFAULT_SCAN_INTERVAL_MINUTES,
+    DEFAULT_TEMP_CLEANING,
+    DEFAULT_TEMP_COMFORT,
+    DEFAULT_TEMP_VACANT,
     DEFAULT_WORKDAYS,
     DEFAULT_WORK_END,
     DEFAULT_WORK_START,
@@ -50,9 +76,11 @@ from .const import (
     EVENT_BOOKING_NEW,
     EVENT_CLEANING_NEW,
     EVENT_CLEANING_REMOVED,
+    STORAGE_VERSION,
 )
 from .models import Booking, Cleaning, normalize_booking, normalize_property
 from .scheduling import CleaningRules, build_cleanings
+from .stay import StayRules
 
 _LOGGER = logging.getLogger(__name__)
 
@@ -84,6 +112,10 @@ class LodgifyCoordinator(DataUpdateCoordinator[LodgifyData]):
         self._previous: dict[str, Booking] = {}
         self._previous_cleanings: set[str] = set()
         self._first_run = True
+        self.access_codes: dict[str, dict[str, Any]] = {}
+        self._code_store: Store = Store(
+            hass, STORAGE_VERSION, f"{DOMAIN}.{entry.entry_id}.access_codes"
+        )
 
         super().__init__(
             hass,
@@ -132,6 +164,83 @@ class LodgifyCoordinator(DataUpdateCoordinator[LodgifyData]):
             CONF_DEFER_DAYS: self._opt(CONF_DEFER_DAYS, DEFAULT_DEFER_DAYS),
         }
         return CleaningRules.from_options(options)
+
+    @property
+    def global_stay_rules(self) -> StayRules:
+        """Réglages du cycle de séjour, communs à tous les logements."""
+        options = {
+            CONF_PREHEAT_HOURS: self._opt(CONF_PREHEAT_HOURS, DEFAULT_PREHEAT_HOURS),
+            CONF_PREHEAT_ADAPTIVE: self._opt(
+                CONF_PREHEAT_ADAPTIVE, DEFAULT_PREHEAT_ADAPTIVE
+            ),
+            CONF_PREHEAT_OUTDOOR_ENTITY: self._opt(CONF_PREHEAT_OUTDOOR_ENTITY, None),
+            CONF_PREHEAT_REFERENCE_TEMP: self._opt(
+                CONF_PREHEAT_REFERENCE_TEMP, DEFAULT_PREHEAT_REFERENCE_TEMP
+            ),
+            CONF_PREHEAT_HOURS_PER_DEGREE: self._opt(
+                CONF_PREHEAT_HOURS_PER_DEGREE, DEFAULT_PREHEAT_HOURS_PER_DEGREE
+            ),
+            CONF_PREHEAT_HOURS_MIN: self._opt(
+                CONF_PREHEAT_HOURS_MIN, DEFAULT_PREHEAT_HOURS_MIN
+            ),
+            CONF_PREHEAT_HOURS_MAX: self._opt(
+                CONF_PREHEAT_HOURS_MAX, DEFAULT_PREHEAT_HOURS_MAX
+            ),
+            CONF_CLIMATE_CONTROL: self._opt(
+                CONF_CLIMATE_CONTROL, DEFAULT_CLIMATE_CONTROL
+            ),
+            CONF_CLIMATE_ENTITY: self._opt(CONF_CLIMATE_ENTITY, None),
+            CONF_TEMP_COMFORT: self._opt(CONF_TEMP_COMFORT, DEFAULT_TEMP_COMFORT),
+            CONF_TEMP_CLEANING: self._opt(CONF_TEMP_CLEANING, DEFAULT_TEMP_CLEANING),
+            CONF_TEMP_VACANT: self._opt(CONF_TEMP_VACANT, DEFAULT_TEMP_VACANT),
+            CONF_ACCESS_CODE_LEAD_DAYS: self._opt(
+                CONF_ACCESS_CODE_LEAD_DAYS, DEFAULT_ACCESS_CODE_LEAD_DAYS
+            ),
+        }
+        return StayRules.from_options(options)
+
+    def stay_rules_for(self, property_id: str) -> StayRules:
+        """Réglages du cycle de séjour applicables à un logement."""
+        base = self.global_stay_rules
+        overrides = (self._opt(CONF_STAY_RULES, {}) or {}).get(str(property_id))
+        if not overrides:
+            return base
+        return StayRules.from_options(overrides, base)
+
+    # -- Codes d'accès ------------------------------------------------------
+
+    async def async_load_access_codes(self) -> None:
+        """Recharge les codes d'accès mémorisés localement."""
+        data = await self._code_store.async_load()
+        if isinstance(data, dict):
+            codes = data.get("codes")
+            if isinstance(codes, dict):
+                self.access_codes = codes
+
+    async def _async_save_access_codes(self) -> None:
+        known = {b.id for b in (self.data.bookings if self.data else [])}
+        if known:
+            self.access_codes = {
+                k: v for k, v in self.access_codes.items() if k in known
+            }
+        await self._code_store.async_save({"codes": self.access_codes})
+
+    def access_code(self, booking_id: str | None) -> dict[str, Any] | None:
+        if not booking_id:
+            return None
+        return self.access_codes.get(str(booking_id))
+
+    async def async_set_access_code(
+        self, booking_id: str, payload: dict[str, Any]
+    ) -> None:
+        self.access_codes[str(booking_id)] = payload
+        await self._async_save_access_codes()
+        self.async_update_listeners()
+
+    async def async_clear_access_code(self, booking_id: str) -> None:
+        self.access_codes.pop(str(booking_id), None)
+        await self._async_save_access_codes()
+        self.async_update_listeners()
 
     def rules_for(self, property_id: str) -> CleaningRules:
         """Règles applicables à un logement (surcharges éventuelles)."""

@@ -22,6 +22,8 @@ from homeassistant.helpers.selector import (
     SelectOptionDict,
     SelectSelector,
     SelectSelectorConfig,
+    EntitySelector,
+    EntitySelectorConfig,
     SelectSelectorMode,
     TextSelector,
     TextSelectorConfig,
@@ -31,6 +33,7 @@ from homeassistant.helpers.selector import (
 
 from .api import LodgifyApiError, LodgifyAuthError, LodgifyClient
 from .const import (
+    CONF_ACCESS_CODE_LEAD_DAYS,
     CONF_API_KEY,
     CONF_CHECKIN_TIME,
     CONF_CHECKOUT_TIME,
@@ -39,16 +42,31 @@ from .const import (
     CONF_DAYS_BACK,
     CONF_DEFER_DAYS,
     CONF_DELAY_AFTER_CHECKOUT,
+    CONF_CLIMATE_CONTROL,
+    CONF_CLIMATE_ENTITY,
     CONF_INCLUDE_TENTATIVE,
     CONF_INHERIT,
     CONF_MARGIN_BEFORE_CHECKIN,
+    CONF_PREHEAT_ADAPTIVE,
+    CONF_PREHEAT_HOURS,
+    CONF_PREHEAT_HOURS_MAX,
+    CONF_PREHEAT_HOURS_MIN,
+    CONF_PREHEAT_HOURS_PER_DEGREE,
+    CONF_PREHEAT_OUTDOOR_ENTITY,
+    CONF_PREHEAT_REFERENCE_TEMP,
     CONF_PROPERTY_ID,
     CONF_PROPERTY_RULES,
     CONF_SCAN_INTERVAL_MINUTES,
+    CONF_STAY_RULES,
+    CONF_TEMP_CLEANING,
+    CONF_TEMP_COMFORT,
+    CONF_TEMP_VACANT,
     CONF_WORKDAYS,
     CONF_WORK_END,
     CONF_WORK_START,
+    DEFAULT_ACCESS_CODE_LEAD_DAYS,
     DEFAULT_CHECKIN_TIME,
+    DEFAULT_CLIMATE_CONTROL,
     DEFAULT_CHECKOUT_TIME,
     DEFAULT_CLEANING_DURATION,
     DEFAULT_DAYS_AHEAD,
@@ -57,7 +75,16 @@ from .const import (
     DEFAULT_DELAY_AFTER_CHECKOUT,
     DEFAULT_INCLUDE_TENTATIVE,
     DEFAULT_MARGIN_BEFORE_CHECKIN,
+    DEFAULT_PREHEAT_ADAPTIVE,
+    DEFAULT_PREHEAT_HOURS,
+    DEFAULT_PREHEAT_HOURS_MAX,
+    DEFAULT_PREHEAT_HOURS_MIN,
+    DEFAULT_PREHEAT_HOURS_PER_DEGREE,
+    DEFAULT_PREHEAT_REFERENCE_TEMP,
     DEFAULT_SCAN_INTERVAL_MINUTES,
+    DEFAULT_TEMP_CLEANING,
+    DEFAULT_TEMP_COMFORT,
+    DEFAULT_TEMP_VACANT,
     DEFAULT_WORKDAYS,
     DEFAULT_WORK_END,
     DEFAULT_WORK_START,
@@ -122,6 +149,104 @@ def _schedule_schema(values: dict[str, Any], defaults: dict[str, Any]) -> dict:
             NumberSelectorConfig(min=0, max=30, step=1, mode=NumberSelectorMode.BOX)
         ),
     }
+
+
+def _stay_schema(values: dict[str, Any], defaults: dict[str, Any]) -> dict:
+    """Champs du cycle de séjour : préchauffage, consignes, code d'accès."""
+
+    def _default(key: str) -> Any:
+        return values.get(key, defaults[key])
+
+    def _entity(key: str, domain: str, device_class: str | None = None):
+        current = values.get(key) or defaults.get(key)
+        config = EntitySelectorConfig(domain=domain)
+        if device_class:
+            config = EntitySelectorConfig(domain=domain, device_class=device_class)
+        marker = (
+            vol.Optional(key, description={"suggested_value": current})
+            if current
+            else vol.Optional(key)
+        )
+        return marker, EntitySelector(config)
+
+    outdoor_key, outdoor_sel = _entity(
+        CONF_PREHEAT_OUTDOOR_ENTITY, "sensor", "temperature"
+    )
+    climate_key, climate_sel = _entity(CONF_CLIMATE_ENTITY, "climate")
+
+    return {
+        vol.Optional(
+            CONF_PREHEAT_HOURS, default=_default(CONF_PREHEAT_HOURS)
+        ): NumberSelector(
+            NumberSelectorConfig(min=0, max=72, step=0.5, mode=NumberSelectorMode.BOX)
+        ),
+        vol.Optional(
+            CONF_PREHEAT_ADAPTIVE, default=_default(CONF_PREHEAT_ADAPTIVE)
+        ): BooleanSelector(),
+        outdoor_key: outdoor_sel,
+        vol.Optional(
+            CONF_PREHEAT_REFERENCE_TEMP, default=_default(CONF_PREHEAT_REFERENCE_TEMP)
+        ): NumberSelector(
+            NumberSelectorConfig(min=-10, max=30, step=0.5, mode=NumberSelectorMode.BOX)
+        ),
+        vol.Optional(
+            CONF_PREHEAT_HOURS_PER_DEGREE,
+            default=_default(CONF_PREHEAT_HOURS_PER_DEGREE),
+        ): NumberSelector(
+            NumberSelectorConfig(min=0, max=4, step=0.1, mode=NumberSelectorMode.BOX)
+        ),
+        vol.Optional(
+            CONF_PREHEAT_HOURS_MIN, default=_default(CONF_PREHEAT_HOURS_MIN)
+        ): NumberSelector(
+            NumberSelectorConfig(min=0, max=48, step=0.5, mode=NumberSelectorMode.BOX)
+        ),
+        vol.Optional(
+            CONF_PREHEAT_HOURS_MAX, default=_default(CONF_PREHEAT_HOURS_MAX)
+        ): NumberSelector(
+            NumberSelectorConfig(min=1, max=96, step=0.5, mode=NumberSelectorMode.BOX)
+        ),
+        vol.Optional(
+            CONF_CLIMATE_CONTROL, default=_default(CONF_CLIMATE_CONTROL)
+        ): BooleanSelector(),
+        climate_key: climate_sel,
+        vol.Optional(
+            CONF_TEMP_COMFORT, default=_default(CONF_TEMP_COMFORT)
+        ): NumberSelector(
+            NumberSelectorConfig(min=5, max=30, step=0.5, mode=NumberSelectorMode.BOX)
+        ),
+        vol.Optional(
+            CONF_TEMP_CLEANING, default=_default(CONF_TEMP_CLEANING)
+        ): NumberSelector(
+            NumberSelectorConfig(min=5, max=30, step=0.5, mode=NumberSelectorMode.BOX)
+        ),
+        vol.Optional(
+            CONF_TEMP_VACANT, default=_default(CONF_TEMP_VACANT)
+        ): NumberSelector(
+            NumberSelectorConfig(min=0, max=25, step=0.5, mode=NumberSelectorMode.BOX)
+        ),
+        vol.Optional(
+            CONF_ACCESS_CODE_LEAD_DAYS, default=_default(CONF_ACCESS_CODE_LEAD_DAYS)
+        ): NumberSelector(
+            NumberSelectorConfig(min=0, max=60, step=1, mode=NumberSelectorMode.BOX)
+        ),
+    }
+
+
+STAY_DEFAULTS = {
+    CONF_PREHEAT_HOURS: DEFAULT_PREHEAT_HOURS,
+    CONF_PREHEAT_ADAPTIVE: DEFAULT_PREHEAT_ADAPTIVE,
+    CONF_PREHEAT_OUTDOOR_ENTITY: None,
+    CONF_PREHEAT_REFERENCE_TEMP: DEFAULT_PREHEAT_REFERENCE_TEMP,
+    CONF_PREHEAT_HOURS_PER_DEGREE: DEFAULT_PREHEAT_HOURS_PER_DEGREE,
+    CONF_PREHEAT_HOURS_MIN: DEFAULT_PREHEAT_HOURS_MIN,
+    CONF_PREHEAT_HOURS_MAX: DEFAULT_PREHEAT_HOURS_MAX,
+    CONF_CLIMATE_CONTROL: DEFAULT_CLIMATE_CONTROL,
+    CONF_CLIMATE_ENTITY: None,
+    CONF_TEMP_COMFORT: DEFAULT_TEMP_COMFORT,
+    CONF_TEMP_CLEANING: DEFAULT_TEMP_CLEANING,
+    CONF_TEMP_VACANT: DEFAULT_TEMP_VACANT,
+    CONF_ACCESS_CODE_LEAD_DAYS: DEFAULT_ACCESS_CODE_LEAD_DAYS,
+}
 
 
 SCHEDULE_DEFAULTS = {
@@ -229,7 +354,7 @@ class LodgifyOptionsFlow(OptionsFlow):
         self, user_input: dict[str, Any] | None = None
     ) -> ConfigFlowResult:
         self._options = dict(self.config_entry.options)
-        menu = ["general", "schedule"]
+        menu = ["general", "schedule", "stay"]
         if self._properties():
             menu.append("property")
         return self.async_show_menu(step_id="init", menu_options=menu)
@@ -297,6 +422,18 @@ class LodgifyOptionsFlow(OptionsFlow):
         schema = vol.Schema(_schedule_schema(self._options, SCHEDULE_DEFAULTS))
         return self.async_show_form(step_id="schedule", data_schema=schema)
 
+    # -- Cycle de séjour global ---------------------------------------------
+
+    async def async_step_stay(
+        self, user_input: dict[str, Any] | None = None
+    ) -> ConfigFlowResult:
+        if user_input is not None:
+            self._options.update(user_input)
+            return self.async_create_entry(title="", data=self._options)
+
+        schema = vol.Schema(_stay_schema(self._options, STAY_DEFAULTS))
+        return self.async_show_form(step_id="stay", data_schema=schema)
+
     # -- Réglages par logement ---------------------------------------------
 
     async def async_step_property(
@@ -305,7 +442,10 @@ class LodgifyOptionsFlow(OptionsFlow):
         properties = self._properties()
         if user_input is not None:
             self._property_id = str(user_input[CONF_PROPERTY_ID])
-            return await self.async_step_property_rules()
+            return self.async_show_menu(
+                step_id="property_menu",
+                menu_options=["property_rules", "property_stay"],
+            )
 
         schema = vol.Schema(
             {
@@ -350,6 +490,39 @@ class LodgifyOptionsFlow(OptionsFlow):
         )
         return self.async_show_form(
             step_id="property_rules",
+            data_schema=schema,
+            description_placeholders={
+                "property": self._properties().get(self._property_id, self._property_id)
+            },
+        )
+
+    async def async_step_property_stay(
+        self, user_input: dict[str, Any] | None = None
+    ) -> ConfigFlowResult:
+        assert self._property_id is not None
+        rules: dict[str, Any] = dict(self._options.get(CONF_STAY_RULES, {}))
+
+        if user_input is not None:
+            if user_input.pop(CONF_INHERIT, False):
+                rules.pop(self._property_id, None)
+            else:
+                rules[self._property_id] = user_input
+            self._options[CONF_STAY_RULES] = rules
+            return self.async_create_entry(title="", data=self._options)
+
+        globals_ = {
+            key: self._options.get(key, default)
+            for key, default in STAY_DEFAULTS.items()
+        }
+        current = rules.get(self._property_id, {})
+        schema = vol.Schema(
+            {
+                vol.Optional(CONF_INHERIT, default=not current): BooleanSelector(),
+                **_stay_schema(current, globals_),
+            }
+        )
+        return self.async_show_form(
+            step_id="property_stay",
             data_schema=schema,
             description_placeholders={
                 "property": self._properties().get(self._property_id, self._property_id)

@@ -41,6 +41,43 @@ DEFAULT_WORK_END: Final = "19:00:00"
 DEFAULT_WORKDAYS: Final = ["mon", "tue", "wed", "thu", "fri", "sat", "sun"]
 DEFAULT_DEFER_DAYS: Final = 0
 
+# --- Cycle de séjour : chauffage et accès -----------------------------------
+CONF_PREHEAT_HOURS: Final = "preheat_hours"
+CONF_PREHEAT_ADAPTIVE: Final = "preheat_adaptive"
+CONF_PREHEAT_OUTDOOR_ENTITY: Final = "preheat_outdoor_entity"
+CONF_PREHEAT_REFERENCE_TEMP: Final = "preheat_reference_temp"
+CONF_PREHEAT_HOURS_PER_DEGREE: Final = "preheat_hours_per_degree"
+CONF_PREHEAT_HOURS_MIN: Final = "preheat_hours_min"
+CONF_PREHEAT_HOURS_MAX: Final = "preheat_hours_max"
+CONF_CLIMATE_CONTROL: Final = "climate_control"
+CONF_CLIMATE_ENTITY: Final = "climate_entity"
+CONF_TEMP_COMFORT: Final = "temp_comfort"
+CONF_TEMP_CLEANING: Final = "temp_cleaning"
+CONF_TEMP_VACANT: Final = "temp_vacant"
+CONF_ACCESS_CODE_LEAD_DAYS: Final = "access_code_lead_days"
+CONF_STAY_RULES: Final = "stay_rules"
+
+DEFAULT_PREHEAT_HOURS: Final = 4.0
+DEFAULT_PREHEAT_ADAPTIVE: Final = False
+DEFAULT_PREHEAT_REFERENCE_TEMP: Final = 15.0
+DEFAULT_PREHEAT_HOURS_PER_DEGREE: Final = 0.5
+DEFAULT_PREHEAT_HOURS_MIN: Final = 1.0
+DEFAULT_PREHEAT_HOURS_MAX: Final = 24.0
+DEFAULT_CLIMATE_CONTROL: Final = False
+DEFAULT_TEMP_COMFORT: Final = 20.0
+DEFAULT_TEMP_CLEANING: Final = 18.0
+DEFAULT_TEMP_VACANT: Final = 12.0
+DEFAULT_ACCESS_CODE_LEAD_DAYS: Final = 2
+
+# Phases du cycle de séjour
+PHASE_VACANT: Final = "vacant"
+PHASE_PREPARATION: Final = "preparation"
+PHASE_OCCUPIED: Final = "occupe"
+PHASE_CLEANING: Final = "menage"
+
+# Intervalle de recalcul du cycle (local, sans appel API)
+STAY_UPDATE_SECONDS: Final = 60
+
 # --- API -------------------------------------------------------------------
 API_BASE_URL: Final = "https://api.lodgify.com"
 API_TIMEOUT: Final = 30
@@ -59,18 +96,27 @@ EVENT_BOOKING_CHANGED: Final = "lodgify_booking_changed"
 EVENT_BOOKING_CANCELLED: Final = "lodgify_booking_cancelled"
 EVENT_CLEANING_NEW: Final = "lodgify_cleaning_new"
 EVENT_CLEANING_REMOVED: Final = "lodgify_cleaning_removed"
+EVENT_STAY_PHASE_CHANGED: Final = "lodgify_stay_phase_changed"
+EVENT_ACCESS_CODE_NEEDED: Final = "lodgify_access_code_needed"
 
 # --- Services --------------------------------------------------------------
 SERVICE_REFRESH: Final = "refresh"
 SERVICE_GET_CLEANINGS: Final = "get_cleanings"
 SERVICE_GET_BOOKINGS: Final = "get_bookings"
 SERVICE_MARK_CLEANING: Final = "mark_cleaning"
+SERVICE_SET_ACCESS_CODE: Final = "set_access_code"
+SERVICE_CLEAR_ACCESS_CODE: Final = "clear_access_code"
 
 ATTR_START_DATE: Final = "start_date"
 ATTR_END_DATE: Final = "end_date"
 ATTR_PROPERTY_ID: Final = "property_id"
 ATTR_UID: Final = "uid"
 ATTR_DONE: Final = "done"
+ATTR_BOOKING_ID: Final = "booking_id"
+ATTR_CODE: Final = "code"
+ATTR_VALID_FROM: Final = "valid_from"
+ATTR_VALID_UNTIL: Final = "valid_until"
+ATTR_PROVIDER: Final = "provider"
 
 # --- Divers ----------------------------------------------------------------
 STORAGE_VERSION: Final = 1

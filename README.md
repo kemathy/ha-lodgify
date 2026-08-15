@@ -44,6 +44,7 @@ Lodgify (API v2)  ──▶  réservations  ──▶  moteur de planification  
 | [Planification des ménages](docs/scheduling.md) | Comment le créneau est calculé, avec exemples |
 | [Entités](docs/entities.md) | Référence complète des entités et de leurs attributs |
 | [Services & évènements](docs/services.md) | `lodgify.get_cleanings`, évènements du bus… |
+| [Cycle de séjour](docs/stay-automation.md) | Chauffage avant l'arrivée, codes d'accès |
 | [Recettes d'automatisation](docs/automations.md) | 12 exemples prêts à coller |
 | [Dépannage](docs/troubleshooting.md) | Erreurs courantes, logs, diagnostic |
 | [Feuille de route](docs/roadmap.md) | Ce qui arrive ensuite, à commencer par WhatsApp |
@@ -83,9 +84,15 @@ binaires (occupé, ménage aujourd'hui).
   </tr>
 </table>
 
+**Cycle de séjour** — chaque logement expose sa phase (`vacant`,
+`preparation`, `occupe`, `menage`), un capteur « préparation » pour lancer le
+chauffage avant l'arrivée, et un emplacement pour le code d'accès de la
+réservation en cours.
+
 **Services** — `lodgify.get_cleanings` et `lodgify.get_bookings` renvoient des
 données structurées à injecter dans un message ; `lodgify.mark_cleaning` coche
-un ménage ; `lodgify.refresh` force une mise à jour.
+un ménage ; `lodgify.set_access_code` mémorise un code de serrure ;
+`lodgify.refresh` force une mise à jour.
 
 **Évènements** — `lodgify_booking_new`, `lodgify_booking_changed`,
 `lodgify_booking_cancelled`, `lodgify_cleaning_new`, `lodgify_cleaning_removed`.
@@ -99,6 +106,25 @@ l'arrivée** quand le logement reste vide longtemps — le tout réglable
 globalement **et logement par logement**.
 
 Détails et exemples : [docs/scheduling.md](docs/scheduling.md).
+
+### Chauffer avant l'arrivée, sans y penser
+
+Le **préchauffage** démarre N heures avant le check-in — durée fixe, ou calculée
+à partir de la température extérieure : plus il fait froid, plus on s'y prend
+tôt. Le chauffage n'est jamais coupé, il retombe sur une consigne hors-gel, et
+**après le ménage**, pas au départ du client.
+
+Deux modes au choix : capteurs + blueprint (tu gardes la main sur tes
+thermostats), ou pilotage direct depuis l'intégration. Un **code d'accès** peut
+être attaché à chaque réservation, quelle que soit ta serrure.
+
+Tout est optionnel et réglable logement par logement :
+[docs/stay-automation.md](docs/stay-automation.md).
+
+<p align="center">
+  <img src="assets/screenshot-sejour.png" alt="Réglages du cycle de séjour" width="700">
+  <br><em>Préchauffage, consignes par phase et code d'accès — tout dans l'interface.</em>
+</p>
 
 <p align="center">
   <img src="assets/screenshot-planification.png" alt="Écran de réglage de la planification" width="700">
@@ -155,6 +181,9 @@ actions:
 ---
 
 ## Feuille de route
+
+**✅ Fait dans la version en cours** : cycle de séjour, préchauffage adaptatif
+et codes d'accès génériques.
 
 **🚧 Prochain chantier : l'envoi WhatsApp au personnel de ménage.** L'intégration
 sait déjà *quoi* envoyer et *quand* ; il manque le canal que l'équipe utilise

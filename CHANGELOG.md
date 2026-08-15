@@ -13,6 +13,31 @@ Versionnage [SemVer](https://semver.org/lang/fr/).
 
 ### Ajouté
 
+- **Cycle de séjour** (`stay.py`, `stay_manager.py`) : chaque logement expose
+  une phase — `vacant`, `preparation`, `occupe`, `menage` — recalculée toutes
+  les minutes en local, sans appel API.
+- **Préchauffage avant l'arrivée**, à durée fixe ou **adaptée à la température
+  extérieure** (`heures = base + max(0, référence − extérieure) × pente`,
+  bornée). Le chauffage n'est jamais coupé : la phase vacante applique une
+  consigne hors-gel, et la transition a lieu **après le ménage**, pas au départ.
+- **Deux modes de pilotage** : capteurs + blueprint, ou pilotage direct d'une
+  entité `climate` choisie dans les options (appel uniquement aux changements
+  de phase).
+- **Codes d'accès génériques** : services `lodgify.set_access_code` et
+  `lodgify.clear_access_code`, capteur `sensor.<logement>_code_acces`, et
+  évènement `lodgify_access_code_needed` déclenché N jours avant une arrivée
+  sans code. Le code est un attribut **non enregistré** — absent de
+  l'historique et du logbook.
+- Nouvelles entités par logement : `sensor.<logement>_cycle_de_sejour`,
+  `binary_sensor.<logement>_preparation`, `sensor.<logement>_code_acces`.
+- Nouvel évènement `lodgify_stay_phase_changed`.
+- Écran d'options : entrée **Cycle de séjour**, et menu à deux entrées après
+  le choix d'un logement (planification / cycle de séjour).
+- Deux **blueprints** prêts à importer : `chauffage_sejour.yaml` et
+  `code_acces.yaml`.
+- [`docs/stay-automation.md`](docs/stay-automation.md) — chauffage, codes
+  d'accès, formule de préchauffage et recettes.
+- 17 tests supplémentaires (45 au total).
 - [`docs/roadmap.md`](docs/roadmap.md) — feuille de route, avec en premier
   chantier l'**envoi WhatsApp au personnel de ménage** : pistes techniques
   comparées, contrainte de la fenêtre de 24 h et des modèles pré-approuvés,

@@ -28,6 +28,20 @@ class LodgifyBaseEntity(CoordinatorEntity[LodgifyCoordinator]):
         )
 
 
+class LodgifyStayListenerMixin:
+    """S'abonne au coordinateur du cycle de séjour, qui tourne à la minute.
+
+    Sans cela, les entités ne se rafraîchiraient qu'au rythme du polling de
+    l'API — soit un quart d'heure de retard sur un changement de phase.
+    """
+
+    async def async_added_to_hass(self) -> None:
+        await super().async_added_to_hass()
+        stay = getattr(self.coordinator, "stay", None)
+        if stay is not None:
+            self.async_on_remove(stay.async_add_listener(self.async_write_ha_state))
+
+
 class LodgifyPropertyEntity(CoordinatorEntity[LodgifyCoordinator]):
     """Entité rattachée à un logement."""
 

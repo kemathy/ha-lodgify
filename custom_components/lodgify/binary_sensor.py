@@ -13,9 +13,9 @@ from homeassistant.core import HomeAssistant
 from homeassistant.helpers.entity_platform import AddEntitiesCallback
 from homeassistant.util import dt as dt_util
 
-from .const import DOMAIN
+from .const import DOMAIN, PHASE_PREPARATION
 from .coordinator import LodgifyCoordinator
-from .entity import LodgifyPropertyEntity
+from .entity import LodgifyPropertyEntity, LodgifyStayListenerMixin
 
 
 async def async_setup_entry(
@@ -27,6 +27,7 @@ async def async_setup_entry(
     for property_id in coordinator.data.properties:
         entities.append(LodgifyOccupiedSensor(coordinator, property_id))
         entities.append(LodgifyCleaningTodaySensor(coordinator, property_id))
+        entities.append(LodgifyPreparationSensor(coordinator, property_id))
     async_add_entities(entities)
 
 
@@ -73,3 +74,27 @@ class LodgifyCleaningTodaySensor(LodgifyPropertyEntity, BinarySensorEntity):
             if c.day == today
         ]
         return {"cleanings": items}
+
+
+class LodgifyPreparationSensor(LodgifyStayListenerMixin, LodgifyPropertyEntity, BinarySensorEntity):
+    """Préparation en cours : le logement doit être en chauffe pour l'arrivée."""
+
+    _attr_icon = "mdi:radiator"
+
+    def __init__(self, coordinator: LodgifyCoordinator, property_id: str) -> None:
+        super().__init__(coordinator, property_id, "preparation")
+        self._attr_name = "Préparation"
+
+    def _stay(self):
+        stay = getattr(self.coordinator, "stay", None)
+        return stay.state_for(self._property_id) if stay else None
+
+    @property
+    def is_on(self) -> bool:
+        state = self._stay()
+        return bool(state and state.phase == PHASE_PREPARATION)
+
+    @property
+    def extra_state_attributes(self) -> dict[str, Any]:
+        state = self._stay()
+        return state.as_dict() if state else {}

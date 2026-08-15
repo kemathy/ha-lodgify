@@ -1,0 +1,57 @@
+blueprint:
+  name: Lodgify – générer et envoyer un code d'accès
+  description: >-
+    Se déclenche quand une réservation approche sans code d'accès enregistré
+    (évènement `lodgify_access_code_needed`).
+
+
+    L'étape « Générer le code » est à toi : appelle ton intégration de serrure
+    (igloohome, Nuki, TTLock…) et définis une variable `code_genere` avec le
+    code obtenu. Le code est ensuite mémorisé dans Lodgify, puis transmis à
+    l'étape d'envoi.
+
+
+    Variables disponibles à l'envoi : `code_genere`, `booking_id`,
+    `property_name`, `guest_name`, `arrival`, `departure`.
+
+
+    Nécessite Home Assistant 2024.10 ou plus récent.
+  domain: automation
+  source_url: https://github.com/kemathy/ha-lodgify/blob/main/blueprints/automation/lodgify/code_acces.yaml
+  input:
+    generation:
+      name: Générer le code
+      description: >-
+        Actions qui produisent le code et définissent la variable `code_genere`.
+      default: []
+      selector:
+        action:
+    envoi:
+      name: Envoyer le code au voyageur
+      default: []
+      selector:
+        action:
+
+mode: queued
+max: 10
+
+triggers:
+  - trigger: event
+    event_type: lodgify_access_code_needed
+
+variables:
+  booking_id: "{{ trigger.event.data.booking_id }}"
+  property_name: "{{ trigger.event.data.property_name }}"
+  guest_name: "{{ trigger.event.data.guest_name }}"
+  arrival: "{{ trigger.event.data.arrival }}"
+  departure: "{{ trigger.event.data.departure }}"
+
+actions:
+  - !input generation
+  - action: lodgify.set_access_code
+    data:
+      booking_id: "{{ booking_id }}"
+      code: "{{ code_genere }}"
+      valid_from: "{{ arrival }}"
+      valid_until: "{{ departure }}"
+  - !input envoi

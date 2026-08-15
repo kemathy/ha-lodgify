@@ -47,6 +47,7 @@ simulée par `unittest.mock.patch` sur `LodgifyClient`.
 | Fichier | Portée |
 |---|---|
 | `tests/test_scheduling.py` | Moteur de planification, Python pur, sans Home Assistant |
+| `tests/test_stay.py` | Cycle de séjour et préchauffage, Python pur |
 | `tests/test_lodgify.py` | Intégration complète dans une instance HA : entités, services, todo, calendrier, déchargement |
 | `tests/test_config_flow.py` | Flux de configuration et d'options |
 | `tests/conftest.py` | Active le chargement des `custom_components` |
@@ -146,6 +147,20 @@ Le chemin complet, dans l'ordre :
    `property_rules` ; puis recopier `en.json` vers `strings.json` ;
 6. `tests/test_scheduling.py` — au moins un test ;
 7. `docs/configuration.md` et `docs/scheduling.md` — la documentation.
+
+## Ajouter une option de cycle de séjour
+
+Même logique que pour la planification :
+
+1. `const.py` — clé `CONF_*` et défaut `DEFAULT_*` ;
+2. `stay.py` — champ dans `StayRules`, lecture dans `from_options`, effet dans
+   `compute_stay` ou `compute_preheat_hours` ;
+3. `config_flow.py` — champ dans `_stay_schema` et valeur dans `STAY_DEFAULTS`
+   (il apparaît alors à la fois en global et en surcharge par logement) ;
+4. `coordinator.py` — clé dans `global_stay_rules` ;
+5. `translations/` — libellés dans `stay` **et** `property_stay` ;
+6. `tests/test_stay.py` — au moins un test ;
+7. `docs/stay-automation.md` et `docs/configuration.md`.
 
 ## Ajouter un champ exposé
 

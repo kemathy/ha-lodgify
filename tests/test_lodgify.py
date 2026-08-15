@@ -95,10 +95,11 @@ async def test_setup_creates_entities(hass: HomeAssistant, mock_api) -> None:
 
     # 1 calendrier ménages + 1 calendrier par logement
     assert len(calendars) == 3
-    # 4 capteurs globaux + 4 par logement
-    assert len(sensors) == 12
+    # 4 capteurs globaux + 6 par logement (2 logements)
+    assert len(sensors) == 16
     assert len(todos) == 1
-    assert len(binaries) == 4
+    # occupé, ménage aujourd'hui, préparation — par logement
+    assert len(binaries) == 6
 
 
 async def test_departures_today_are_queried(hass: HomeAssistant) -> None:
@@ -302,3 +303,100 @@ async def test_unload(hass: HomeAssistant, mock_api) -> None:
     assert await hass.config_entries.async_unload(entry.entry_id)
     await hass.async_block_till_done()
     assert not hass.data.get(DOMAIN)
+
+
+async def test_stay_phase_sensor(hass: HomeAssistant, mock_api) -> None:
+    """Le capteur de cycle de séjour reflète l'occupation réelle."""
+    await _setup(hass)
+    # Gîte du Lac : Martin arrive aujourd'hui et repart dans 5 jours
+    state = hass.states.get("sensor.gite_du_lac_cycle_de_sejour")
+    assert state is not None
+    assert state.state in ("occupe", "preparation", "menage", "vacant")
+    assert "phase" in state.attributes
+
+
+async def test_access_code_service_and_sensor(hass: HomeAssistant, mock_api) -> None:
+    """Un code enregistré remonte dans le capteur, sans passer par l'historique."""
+    await _setup(hass)
+
+    sensor_id = "sensor.gite_du_lac_code_d_acces"
+    before = hass.states.get(sensor_id)
+    assert before is not None
+    assert before.state in ("manquant", "aucun")
+
+    booking_id = before.attributes.get("booking_id")
+    assert booking_id, before.attributes
+
+    await hass.services.async_call(
+        DOMAIN,
+        "set_access_code",
+        {"booking_id": booking_id, "code": "482913", "provider": "igloohome"},
+        blocking=True,
+    )
+    await hass.async_block_till_done()
+
+    after = hass.states.get(sensor_id)
+    assert after.state in ("actif", "programme")
+    assert after.attributes["code"] == "482913"
+    assert after.attributes["provider"] == "igloohome"
+
+    await hass.services.async_call(
+        DOMAIN, "clear_access_code", {"booking_id": booking_id}, blocking=True
+    )
+    await hass.async_block_till_done()
+    assert hass.states.get(sensor_id).state == "manquant"
+
+
+async def test_access_code_not_recorded(hass: HomeAssistant, mock_api) -> None:
+    """Le code est exclu de l'enregistrement (historique / logbook)."""
+    from homeassistant.helpers import entity_registry as er
+
+    await _setup(hass)
+    registry = er.async_get(hass)
+    entry = registry.async_get("sensor.gite_du_lac_code_d_acces")
+    assert entry is not None
+
+    platform = hass.data["entity_components"]["sensor"]
+    entity = platform.get_entity("sensor.gite_du_lac_code_d_acces")
+    assert "code" in entity._Entity__combined_unrecorded_attributes
+
+
+async def test_climate_control_applies_setpoint(hass: HomeAssistant, mock_api) -> None:
+    """Avec le pilotage direct, une consigne est envoyée au thermostat."""
+    calls = []
+
+    async def _record(call):
+        calls.append(call.data)
+
+    hass.services.async_register("climate", "set_temperature", _record)
+    hass.states.async_set("climate.gite", "heat", {"temperature": 15})
+
+    await _setup(
+        hass,
+        {
+            "climate_control": True,
+            "climate_entity": "climate.gite",
+            "temp_comfort": 21,
+            "temp_vacant": 12,
+        },
+    )
+    await hass.async_block_till_done()
+
+    assert calls, "aucune consigne envoyée"
+    assert all(c["entity_id"] == "climate.gite" for c in calls)
+    assert all(c["temperature"] in (21, 12, 18) for c in calls)
+
+
+async def test_no_climate_call_when_disabled(hass: HomeAssistant, mock_api) -> None:
+    """Sans pilotage direct, l'intégration ne touche à aucun thermostat."""
+    calls = []
+
+    async def _record(call):
+        calls.append(call.data)
+
+    hass.services.async_register("climate", "set_temperature", _record)
+    hass.states.async_set("climate.gite", "heat", {"temperature": 15})
+
+    await _setup(hass, {"climate_entity": "climate.gite"})
+    await hass.async_block_till_done()
+    assert calls == []

@@ -98,6 +98,30 @@ pas répondu.
 
 ---
 
+## ✅ Livré depuis — cycle de séjour et codes d'accès
+
+Le **chauffage piloté par le cycle de séjour** et la **couche générique de codes
+d'accès** sont implémentés : voir [Cycle de séjour](stay-automation.md).
+
+Reste à faire sur ce sujet : une intégration **`ha-igloohome`** séparée, qui
+générerait le PIN et appellerait `lodgify.set_access_code`. Le découpage est
+volontaire — quelqu'un avec une Nuki ou une TTLock doit pouvoir utiliser la
+même mécanique.
+
+Ce qu'il faudra pour la construire :
+
+- un compte développeur igloohome (OAuth 2.0 *client credentials*, base
+  `https://api.igloohome.co`) ;
+- l'*algoPIN* comme mode de génération : les codes sont calculés par
+  algorithme, donc la serrure n'a besoin d'**aucune connexion** et un code peut
+  être émis des semaines à l'avance — exactement ce que demande une location
+  saisonnière ;
+- un config flow (client id / secret), la liste des serrures, et une entité par
+  serrure ;
+- un service `igloohome.create_pin(lock, start, end)` renvoyant le code, à
+  brancher sur le blueprint
+  [`code_acces.yaml`](../blueprints/automation/lodgify/code_acces.yaml).
+
 ## Autres pistes, non priorisées
 
 - **Webhooks Lodgify** — remplacer une partie du polling par
@@ -109,6 +133,9 @@ pas répondu.
 - **Ménages récurrents** — aération ou entretien d'un logement qui reste vide
   plusieurs semaines, aujourd'hui non couverts (seuls les départs génèrent des
   ménages).
+- **Préchauffage rétroactif** — mesurer la vitesse de montée en température
+  réellement observée et corriger la durée saison après saison, plutôt que de
+  s'en remettre à un coefficient réglé à la main.
 - **Temps de trajet entre logements** — détecter deux ménages qui se
   chevauchent alors qu'ils sont géographiquement incompatibles.
 - **Messagerie Lodgify** — exposer les conversations voyageurs, déjà
@@ -121,3 +148,5 @@ pas répondu.
 - [WhatsApp Business — tarification par message (2026)](https://blueticks.co/blog/whatsapp-business-pricing-change-2026-per-message)
 - [WhatsApp Business API — guide tarifaire 2026](https://www.engagelab.com/blog/whatsapp-business-api-pricing)
 - [Intégrations WhatsApp existantes pour Home Assistant](https://community.home-assistant.io/t/whatsapp-integrations/615456)
+- [igloohome — API pour développeurs](https://www.igloohome.co/developers)
+- [igloohome — qu'est-ce que l'algoPIN](https://igloocompany.stoplight.io/docs/igloohome-api/cbc75e9e68e0e-what-is-algo-pin)

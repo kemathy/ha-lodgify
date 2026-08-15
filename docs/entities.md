@@ -158,6 +158,43 @@ du 10 au 15 rend le capteur `off` le 15.
 
 **Attributs** : `cleanings` (les ménages du jour pour ce logement).
 
+### `sensor.<logement>_cycle_de_sejour` — Cycle de séjour
+
+| | |
+|---|---|
+| État | `vacant`, `preparation`, `occupe` ou `menage` |
+| Classe | `enum` |
+| Rafraîchi | Toutes les minutes, en local |
+
+**Attributs** : `phase`, `since`, `until`, `preheat_hours`, `preheat_start`,
+`outdoor_temperature`, `next_arrival`, `next_departure`, `booking_id`,
+`next_booking_id`, `guest_name`, `next_guest_name`, `guest_count`,
+`target_temperature`.
+
+Voir [Cycle de séjour](stay-automation.md).
+
+### `binary_sensor.<logement>_preparation` — Préparation
+
+| | |
+|---|---|
+| État | `on` pendant le préchauffage précédant une arrivée |
+
+**Attributs** : identiques au capteur de cycle de séjour. Pratique comme
+condition unique dans une automatisation de chauffage.
+
+### `sensor.<logement>_code_acces` — Code d'accès
+
+| | |
+|---|---|
+| État | `aucun`, `manquant`, `programme` ou `actif` |
+| Classe | `enum` |
+
+**Attributs** : `booking_id`, `code`, `provider`, `valid_from`, `valid_until`,
+`created_at`, `guest_name`, `arrival`, `departure`, `in_progress`.
+
+> 🔒 `code` et `guest_name` sont marqués **non enregistrés** : ils n'entrent ni
+> dans l'historique ni dans le logbook. L'état, lui, ne révèle que le statut.
+
 ---
 
 ## Champs d'une réservation
@@ -195,6 +232,10 @@ comptes ne renvoient pas les mêmes champs. Voir
 - **Pas de bouton d'écriture vers Lodgify.** L'intégration est en lecture seule
   par choix : un bug de planification ne doit pas pouvoir modifier tes
   réservations réelles.
+- **Pas d'entité `climate` propre.** L'intégration n'invente pas un thermostat :
+  elle applique une consigne au tien, ou expose la phase pour que tu le fasses.
+- **Pas de génération de code de serrure.** Elle mémorise et restitue ; la
+  génération appartient à l'intégration de ta serrure.
 
 ---
 

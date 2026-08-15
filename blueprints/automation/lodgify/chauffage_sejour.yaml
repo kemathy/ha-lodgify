@@ -1,0 +1,74 @@
+blueprint:
+  name: Lodgify – chauffage suivant le cycle de séjour
+  description: >-
+    Applique une consigne de température selon la phase du logement :
+    préparation avant l'arrivée, occupation, ménage, puis hors-gel.
+
+
+    Le chauffage n'est jamais coupé : la phase « vacant » retombe sur une
+    consigne hors-gel. Couper franchement un logement humide en hiver coûte
+    plus cher à remonter qu'il ne fait économiser.
+
+
+    Nécessite Home Assistant 2024.10 ou plus récent.
+  domain: automation
+  source_url: https://github.com/kemathy/ha-lodgify/blob/main/blueprints/automation/lodgify/chauffage_sejour.yaml
+  input:
+    phase_sensor:
+      name: Capteur de cycle de séjour
+      description: Le capteur « Cycle de séjour » du logement concerné.
+      selector:
+        entity:
+          filter:
+            - domain: sensor
+              integration: lodgify
+    thermostat:
+      name: Thermostat
+      selector:
+        entity:
+          filter:
+            - domain: climate
+    temp_comfort:
+      name: Consigne confort (préparation et occupation)
+      default: 20
+      selector:
+        number: {min: 5, max: 30, step: 0.5, unit_of_measurement: "°C"}
+    temp_cleaning:
+      name: Consigne pendant le ménage
+      default: 18
+      selector:
+        number: {min: 5, max: 30, step: 0.5, unit_of_measurement: "°C"}
+    temp_vacant:
+      name: Consigne hors-gel (logement vide)
+      default: 12
+      selector:
+        number: {min: 0, max: 25, step: 0.5, unit_of_measurement: "°C"}
+
+mode: single
+
+triggers:
+  - trigger: state
+    entity_id: !input phase_sensor
+  - trigger: homeassistant
+    event: start
+
+variables:
+  phase_sensor: !input phase_sensor
+  temp_comfort: !input temp_comfort
+  temp_cleaning: !input temp_cleaning
+  temp_vacant: !input temp_vacant
+
+conditions:
+  - condition: template
+    value_template: "{{ states(phase_sensor) not in ['unknown', 'unavailable'] }}"
+
+actions:
+  - action: climate.set_temperature
+    target:
+      entity_id: !input thermostat
+    data:
+      temperature: >-
+        {% set p = states(phase_sensor) %}
+        {% if p in ['preparation', 'occupe'] %}{{ temp_comfort | float }}
+        {% elif p == 'menage' %}{{ temp_cleaning | float }}
+        {% else %}{{ temp_vacant | float }}{% endif %}

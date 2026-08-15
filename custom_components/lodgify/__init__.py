@@ -15,19 +15,27 @@ from homeassistant.helpers import device_registry as dr
 from homeassistant.util import dt as dt_util
 
 from .const import (
+    ATTR_BOOKING_ID,
+    ATTR_CODE,
     ATTR_DONE,
     ATTR_END_DATE,
     ATTR_PROPERTY_ID,
+    ATTR_PROVIDER,
     ATTR_START_DATE,
     ATTR_UID,
+    ATTR_VALID_FROM,
+    ATTR_VALID_UNTIL,
     DOMAIN,
     MANUFACTURER,
     SERVICE_GET_BOOKINGS,
     SERVICE_GET_CLEANINGS,
+    SERVICE_CLEAR_ACCESS_CODE,
     SERVICE_MARK_CLEANING,
     SERVICE_REFRESH,
+    SERVICE_SET_ACCESS_CODE,
 )
 from .coordinator import LodgifyCoordinator
+from .stay_manager import LodgifyStayCoordinator
 
 _LOGGER = logging.getLogger(__name__)
 
@@ -53,11 +61,31 @@ MARK_SCHEMA = vol.Schema(
     }
 )
 
+SET_CODE_SCHEMA = vol.Schema(
+    {
+        vol.Required(ATTR_BOOKING_ID): cv.string,
+        vol.Required(ATTR_CODE): cv.string,
+        vol.Optional(ATTR_VALID_FROM): cv.datetime,
+        vol.Optional(ATTR_VALID_UNTIL): cv.datetime,
+        vol.Optional(ATTR_PROVIDER): cv.string,
+    }
+)
+
+CLEAR_CODE_SCHEMA = vol.Schema({vol.Required(ATTR_BOOKING_ID): cv.string})
+
 
 async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
     """Configure une entrée Lodgify."""
     coordinator = LodgifyCoordinator(hass, entry)
+    await coordinator.async_load_access_codes()
     await coordinator.async_config_entry_first_refresh()
+
+    # Cycle de séjour : recalcul local à la minute, sans appel réseau.
+    coordinator.stay = LodgifyStayCoordinator(hass, coordinator)
+    await coordinator.stay.async_config_entry_first_refresh()
+    entry.async_on_unload(
+        coordinator.async_add_listener(coordinator.stay.async_update_listeners_soon)
+    )
 
     hass.data.setdefault(DOMAIN, {})[entry.entry_id] = coordinator
 
@@ -90,6 +118,8 @@ async def async_unload_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
                 SERVICE_GET_CLEANINGS,
                 SERVICE_GET_BOOKINGS,
                 SERVICE_MARK_CLEANING,
+                SERVICE_SET_ACCESS_CODE,
+                SERVICE_CLEAR_ACCESS_CODE,
             ):
                 hass.services.async_remove(DOMAIN, service)
     return unload_ok
@@ -170,6 +200,43 @@ def _async_register_services(hass: HomeAssistant) -> None:
         schema=RANGE_SCHEMA,
         supports_response=SupportsResponse.ONLY,
     )
+    async def _set_access_code(call: ServiceCall) -> None:
+        booking_id = str(call.data[ATTR_BOOKING_ID])
+        payload = {
+            "code": call.data[ATTR_CODE],
+            "provider": call.data.get(ATTR_PROVIDER),
+            "valid_from": call.data[ATTR_VALID_FROM].isoformat()
+            if call.data.get(ATTR_VALID_FROM)
+            else None,
+            "valid_until": call.data[ATTR_VALID_UNTIL].isoformat()
+            if call.data.get(ATTR_VALID_UNTIL)
+            else None,
+            "created_at": dt_util.now().isoformat(),
+        }
+        for coordinator in _coordinators(hass):
+            if any(b.id == booking_id for b in coordinator.data.bookings):
+                await coordinator.async_set_access_code(booking_id, payload)
+                return
+        # Réservation inconnue (hors horizon) : on enregistre quand même sur la
+        # première entrée, le code sera purgé s'il reste orphelin.
+        for coordinator in _coordinators(hass):
+            await coordinator.async_set_access_code(booking_id, payload)
+            return
+
+    async def _clear_access_code(call: ServiceCall) -> None:
+        booking_id = str(call.data[ATTR_BOOKING_ID])
+        for coordinator in _coordinators(hass):
+            await coordinator.async_clear_access_code(booking_id)
+            stay = getattr(coordinator, "stay", None)
+            if stay is not None:
+                stay.forget_code_request(booking_id)
+
     hass.services.async_register(
         DOMAIN, SERVICE_MARK_CLEANING, _mark_cleaning, schema=MARK_SCHEMA
+    )
+    hass.services.async_register(
+        DOMAIN, SERVICE_SET_ACCESS_CODE, _set_access_code, schema=SET_CODE_SCHEMA
+    )
+    hass.services.async_register(
+        DOMAIN, SERVICE_CLEAR_ACCESS_CODE, _clear_access_code, schema=CLEAR_CODE_SCHEMA
     )

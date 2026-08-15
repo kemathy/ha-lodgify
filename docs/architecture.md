@@ -21,13 +21,15 @@ custom_components/lodgify/
 ├── api.py             Client HTTP Lodgify (aiohttp), erreurs typées, pagination
 ├── models.py          Normalisation des réponses JSON → Booking / Cleaning
 ├── scheduling.py      Moteur de planification (CleaningRules, plan_slot, build_cleanings)
+├── stay.py            Cycle de séjour : phases, préchauffage, consignes
 ├── coordinator.py     DataUpdateCoordinator : polling, agrégation, diff → évènements
+├── stay_manager.py    Coordinateur local à la minute : phases, chauffage, codes
 ├── entity.py          Classes de base (appareil global / appareil logement)
 ├── calendar.py        calendar.*  — réservations par logement, ménages global
-├── sensor.py          sensor.*    — 4 capteurs globaux + 4 par logement
-├── binary_sensor.py   binary_sensor.* — occupé, ménage aujourd'hui
+├── sensor.py          sensor.*    — 4 capteurs globaux + 6 par logement
+├── binary_sensor.py   binary_sensor.* — occupé, ménage aujourd'hui, préparation
 ├── todo.py            todo.*      — liste de ménages, état persisté localement
-├── config_flow.py     Flux de configuration + options (menu à 3 étapes)
+├── config_flow.py     Flux de configuration + options (menu à 4 entrées)
 ├── diagnostics.py     Export de diagnostic anonymisé
 ├── manifest.json      Métadonnées de l'intégration
 ├── services.yaml      Description des services pour l'interface
@@ -45,6 +47,10 @@ graph TD
     coord --> models[models.py]
     coord --> sched[scheduling.py]
     sched --> models
+    init --> stayc[stay_manager.py]
+    stayc --> coord
+    stayc --> stay[stay.py]
+    stay --> models
     platforms --> entity[entity.py]
     platforms --> coord
     entity --> coord
@@ -55,9 +61,10 @@ graph TD
 
 Deux règles tenues volontairement :
 
-- **`models.py` et `scheduling.py` n'importent rien de Home Assistant.** Ce sont
-  du Python pur, testables en isolation, sans instance HA. C'est là que vit
-  toute la logique métier — donc la partie qu'il faut pouvoir tester vite.
+- **`models.py`, `scheduling.py` et `stay.py` n'importent rien de Home
+  Assistant.** Ce sont du Python pur, testables en isolation, sans instance HA.
+  C'est là que vit toute la logique métier — donc la partie qu'il faut pouvoir
+  tester vite.
 - **Les plateformes ne parlent jamais à l'API.** Elles lisent uniquement
   `coordinator.data`. Une seule source de vérité, un seul cycle de
   rafraîchissement.
@@ -212,7 +219,31 @@ registre d'entités.
 
 ---
 
+## Deux coordinateurs, deux rythmes
+
+`LodgifyCoordinator` interroge l'API toutes les 15 minutes.
+`LodgifyStayCoordinator` recalcule les phases de séjour **toutes les minutes**,
+sans aucun appel réseau, à partir des données déjà en mémoire.
+
+Pourquoi les séparer : une phase change à une heure précise (le préchauffage
+démarre à 07 h 00, pas « quelque part dans le prochain quart d'heure »). Aligner
+le cycle sur le polling ajouterait jusqu'à 15 minutes de retard sur un
+changement de consigne, pour aucun gain.
+
+Les entités du cycle héritent de `LodgifyStayListenerMixin`, qui les abonne au
+second coordinateur en plus du premier.
+
 ## Décisions de conception
+
+**Le chauffage n'est jamais coupé.** La phase `vacant` applique une consigne
+hors-gel, pas un arrêt, et la transition se fait après le ménage — pas au départ
+du client. Remonter un logement froid et humide coûte davantage que le maintien,
+et faire travailler quelqu'un à 12 °C n'est pas une économie.
+
+**Codes d'accès : mémoriser, pas générer.** L'intégration ne sait pas quelle
+serrure tu as. Elle fournit l'évènement, le stockage et la restitution ; la
+génération appartient à l'intégration de la serrure. Le code est stocké dans un
+attribut **non enregistré**, donc absent de l'historique et du logbook.
 
 **Lecture seule.** L'API Lodgify permet de créer et modifier des réservations.
 L'intégration ne le fait pas. Un bug de planification ne doit jamais pouvoir
@@ -251,6 +282,7 @@ démarrer.
 |---|---|
 | Nouveau capteur | `sensor.py` — hériter de `LodgifyBaseEntity` ou `LodgifyPropertyEntity` |
 | Nouvelle règle de planification | `scheduling.py` : champ dans `CleaningRules`, logique dans `plan_slot`, champ dans le formulaire `_schedule_schema` de `config_flow.py`, libellés dans `translations/` |
+| Nouvelle règle de cycle de séjour | `stay.py` : champ dans `StayRules`, logique dans `compute_stay`, champ dans `_stay_schema` + `STAY_DEFAULTS`, clé dans `global_stay_rules` |
 | Nouveau champ de réservation | `models.py` : `normalize_booking` + `Booking.as_dict()` — il se propage automatiquement partout |
 | Nouvel endpoint Lodgify | `api.py` : méthode `async_*`, puis appel dans `coordinator._async_update_data` |
 | Support des webhooks | Nouvelle vue HTTP + `async_get_bookings` ciblé, en gardant le polling en filet de sécurité |

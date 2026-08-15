@@ -32,7 +32,8 @@
         "menu_options": {
           "general": "General (refresh, horizon)",
           "schedule": "Cleaning scheduling",
-          "property": "Per-property settings"
+          "property": "Per-property settings",
+          "stay": "Stay cycle (heating, access)"
         }
       },
       "general": {
@@ -80,6 +81,52 @@
           "workdays": "Working days",
           "defer_if_no_arrival_within_days": "Move to the day before arrival when it is more than N days away (0 = never)"
         }
+      },
+      "stay": {
+        "title": "Stay cycle",
+        "description": "Preheating before arrival, per-phase setpoints and access code. Applied to every property, overridable per property.",
+        "data": {
+          "preheat_hours": "Preheat duration (hours)",
+          "preheat_adaptive": "Adapt duration to outdoor temperature",
+          "preheat_outdoor_entity": "Outdoor temperature sensor",
+          "preheat_reference_temp": "Reference temperature (°C)",
+          "preheat_hours_per_degree": "Hours added per degree below reference",
+          "preheat_hours_min": "Minimum duration (hours)",
+          "preheat_hours_max": "Maximum duration (hours)",
+          "climate_control": "Control the thermostat directly",
+          "climate_entity": "Thermostat to control",
+          "temp_comfort": "Comfort setpoint — preparation and occupancy (°C)",
+          "temp_cleaning": "Setpoint during cleaning (°C)",
+          "temp_vacant": "Frost-protection setpoint, empty property (°C)",
+          "access_code_lead_days": "Ask for an access code N days before arrival (0 = never)"
+        }
+      },
+      "property_menu": {
+        "title": "What do you want to configure for this property?",
+        "menu_options": {
+          "property_rules": "Cleaning scheduling",
+          "property_stay": "Stay cycle (heating, access)"
+        }
+      },
+      "property_stay": {
+        "title": "Stay cycle – {property}",
+        "description": "Uncheck \"Use global settings\" to customise this property.",
+        "data": {
+          "inherit": "Use global settings",
+          "preheat_hours": "Preheat duration (hours)",
+          "preheat_adaptive": "Adapt duration to outdoor temperature",
+          "preheat_outdoor_entity": "Outdoor temperature sensor",
+          "preheat_reference_temp": "Reference temperature (°C)",
+          "preheat_hours_per_degree": "Hours added per degree below reference",
+          "preheat_hours_min": "Minimum duration (hours)",
+          "preheat_hours_max": "Maximum duration (hours)",
+          "climate_control": "Control the thermostat directly",
+          "climate_entity": "Thermostat to control",
+          "temp_comfort": "Comfort setpoint — preparation and occupancy (°C)",
+          "temp_cleaning": "Setpoint during cleaning (°C)",
+          "temp_vacant": "Frost-protection setpoint, empty property (°C)",
+          "access_code_lead_days": "Ask for an access code N days before arrival (0 = never)"
+        }
       }
     }
   },
@@ -92,26 +139,86 @@
       "name": "List cleanings",
       "description": "Returns computed cleanings for a period.",
       "fields": {
-        "start_date": { "name": "Start date", "description": "Defaults to today." },
-        "end_date": { "name": "End date", "description": "Defaults to start + 7 days." },
-        "property_id": { "name": "Property", "description": "Lodgify property id." }
+        "start_date": {
+          "name": "Start date",
+          "description": "Defaults to today."
+        },
+        "end_date": {
+          "name": "End date",
+          "description": "Defaults to start + 7 days."
+        },
+        "property_id": {
+          "name": "Property",
+          "description": "Lodgify property id."
+        }
       }
     },
     "get_bookings": {
       "name": "List bookings",
       "description": "Returns bookings overlapping a period.",
       "fields": {
-        "start_date": { "name": "Start date", "description": "Defaults to today." },
-        "end_date": { "name": "End date", "description": "Defaults to start + 7 days." },
-        "property_id": { "name": "Property", "description": "Lodgify property id." }
+        "start_date": {
+          "name": "Start date",
+          "description": "Defaults to today."
+        },
+        "end_date": {
+          "name": "End date",
+          "description": "Defaults to start + 7 days."
+        },
+        "property_id": {
+          "name": "Property",
+          "description": "Lodgify property id."
+        }
       }
     },
     "mark_cleaning": {
       "name": "Mark cleaning",
       "description": "Check or uncheck a cleaning.",
       "fields": {
-        "uid": { "name": "Cleaning id", "description": "uid returned by get_cleanings." },
-        "done": { "name": "Done", "description": "True to check, false to uncheck." }
+        "uid": {
+          "name": "Cleaning id",
+          "description": "uid returned by get_cleanings."
+        },
+        "done": {
+          "name": "Done",
+          "description": "True to check, false to uncheck."
+        }
+      }
+    },
+    "set_access_code": {
+      "name": "Store an access code",
+      "description": "Attaches an access code to a booking.",
+      "fields": {
+        "booking_id": {
+          "name": "Booking",
+          "description": "Lodgify booking id."
+        },
+        "code": {
+          "name": "Code",
+          "description": "The code to remember for this booking."
+        },
+        "valid_from": {
+          "name": "Valid from",
+          "description": "Start of validity."
+        },
+        "valid_until": {
+          "name": "Valid until",
+          "description": "End of validity."
+        },
+        "provider": {
+          "name": "Provider",
+          "description": "For example igloohome, nuki, ttlock."
+        }
+      }
+    },
+    "clear_access_code": {
+      "name": "Remove an access code",
+      "description": "Removes the code attached to a booking.",
+      "fields": {
+        "booking_id": {
+          "name": "Booking",
+          "description": "Lodgify booking id."
+        }
       }
     }
   }

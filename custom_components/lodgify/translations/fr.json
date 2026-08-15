@@ -32,7 +32,8 @@
         "menu_options": {
           "general": "Général (rafraîchissement, horizon)",
           "schedule": "Planification des ménages",
-          "property": "Réglages d'un logement"
+          "property": "Réglages d'un logement",
+          "stay": "Cycle de séjour (chauffage, accès)"
         }
       },
       "general": {
@@ -80,6 +81,52 @@
           "workdays": "Jours travaillés",
           "defer_if_no_arrival_within_days": "Reporter à la veille de l'arrivée si elle est à plus de N jours (0 = jamais)"
         }
+      },
+      "stay": {
+        "title": "Cycle de séjour",
+        "description": "Préchauffage avant l'arrivée, consignes par phase et code d'accès. Réglages appliqués à tous les logements, surchargeables logement par logement.",
+        "data": {
+          "preheat_hours": "Durée de préchauffage (heures)",
+          "preheat_adaptive": "Adapter la durée à la température extérieure",
+          "preheat_outdoor_entity": "Capteur de température extérieure",
+          "preheat_reference_temp": "Température de référence (°C)",
+          "preheat_hours_per_degree": "Heures ajoutées par degré sous la référence",
+          "preheat_hours_min": "Durée minimale (heures)",
+          "preheat_hours_max": "Durée maximale (heures)",
+          "climate_control": "Piloter directement le thermostat",
+          "climate_entity": "Thermostat à piloter",
+          "temp_comfort": "Consigne confort — préparation et occupation (°C)",
+          "temp_cleaning": "Consigne pendant le ménage (°C)",
+          "temp_vacant": "Consigne hors-gel, logement vide (°C)",
+          "access_code_lead_days": "Demander un code d'accès N jours avant l'arrivée (0 = jamais)"
+        }
+      },
+      "property_menu": {
+        "title": "Que veux-tu régler pour ce logement ?",
+        "menu_options": {
+          "property_rules": "Planification des ménages",
+          "property_stay": "Cycle de séjour (chauffage, accès)"
+        }
+      },
+      "property_stay": {
+        "title": "Cycle de séjour – {property}",
+        "description": "Décoche « Utiliser les réglages globaux » pour personnaliser ce logement.",
+        "data": {
+          "inherit": "Utiliser les réglages globaux",
+          "preheat_hours": "Durée de préchauffage (heures)",
+          "preheat_adaptive": "Adapter la durée à la température extérieure",
+          "preheat_outdoor_entity": "Capteur de température extérieure",
+          "preheat_reference_temp": "Température de référence (°C)",
+          "preheat_hours_per_degree": "Heures ajoutées par degré sous la référence",
+          "preheat_hours_min": "Durée minimale (heures)",
+          "preheat_hours_max": "Durée maximale (heures)",
+          "climate_control": "Piloter directement le thermostat",
+          "climate_entity": "Thermostat à piloter",
+          "temp_comfort": "Consigne confort — préparation et occupation (°C)",
+          "temp_cleaning": "Consigne pendant le ménage (°C)",
+          "temp_vacant": "Consigne hors-gel, logement vide (°C)",
+          "access_code_lead_days": "Demander un code d'accès N jours avant l'arrivée (0 = jamais)"
+        }
       }
     }
   },
@@ -92,26 +139,86 @@
       "name": "Lister les ménages",
       "description": "Renvoie les ménages calculés sur une période.",
       "fields": {
-        "start_date": { "name": "Date de début", "description": "Par défaut aujourd'hui." },
-        "end_date": { "name": "Date de fin", "description": "Par défaut début + 7 jours." },
-        "property_id": { "name": "Logement", "description": "Identifiant Lodgify du logement." }
+        "start_date": {
+          "name": "Date de début",
+          "description": "Par défaut aujourd'hui."
+        },
+        "end_date": {
+          "name": "Date de fin",
+          "description": "Par défaut début + 7 jours."
+        },
+        "property_id": {
+          "name": "Logement",
+          "description": "Identifiant Lodgify du logement."
+        }
       }
     },
     "get_bookings": {
       "name": "Lister les réservations",
       "description": "Renvoie les réservations chevauchant une période.",
       "fields": {
-        "start_date": { "name": "Date de début", "description": "Par défaut aujourd'hui." },
-        "end_date": { "name": "Date de fin", "description": "Par défaut début + 7 jours." },
-        "property_id": { "name": "Logement", "description": "Identifiant Lodgify du logement." }
+        "start_date": {
+          "name": "Date de début",
+          "description": "Par défaut aujourd'hui."
+        },
+        "end_date": {
+          "name": "Date de fin",
+          "description": "Par défaut début + 7 jours."
+        },
+        "property_id": {
+          "name": "Logement",
+          "description": "Identifiant Lodgify du logement."
+        }
       }
     },
     "mark_cleaning": {
       "name": "Marquer un ménage",
       "description": "Coche ou décoche un ménage.",
       "fields": {
-        "uid": { "name": "Identifiant", "description": "Champ uid renvoyé par get_cleanings." },
-        "done": { "name": "Fait", "description": "Vrai pour cocher, faux pour décocher." }
+        "uid": {
+          "name": "Identifiant",
+          "description": "Champ uid renvoyé par get_cleanings."
+        },
+        "done": {
+          "name": "Fait",
+          "description": "Vrai pour cocher, faux pour décocher."
+        }
+      }
+    },
+    "set_access_code": {
+      "name": "Enregistrer un code d'accès",
+      "description": "Associe un code d'accès à une réservation.",
+      "fields": {
+        "booking_id": {
+          "name": "Réservation",
+          "description": "Identifiant Lodgify de la réservation."
+        },
+        "code": {
+          "name": "Code",
+          "description": "Le code à retenir pour cette réservation."
+        },
+        "valid_from": {
+          "name": "Valide à partir de",
+          "description": "Début de validité du code."
+        },
+        "valid_until": {
+          "name": "Valide jusqu'à",
+          "description": "Fin de validité du code."
+        },
+        "provider": {
+          "name": "Fournisseur",
+          "description": "Par exemple igloohome, nuki, ttlock."
+        }
+      }
+    },
+    "clear_access_code": {
+      "name": "Supprimer un code d'accès",
+      "description": "Retire le code associé à une réservation.",
+      "fields": {
+        "booking_id": {
+          "name": "Réservation",
+          "description": "Identifiant Lodgify de la réservation."
+        }
       }
     }
   }

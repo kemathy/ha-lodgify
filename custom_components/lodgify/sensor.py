@@ -15,9 +15,9 @@ from homeassistant.core import HomeAssistant
 from homeassistant.helpers.entity_platform import AddEntitiesCallback
 from homeassistant.util import dt as dt_util
 
-from .const import DOMAIN
+from .const import DOMAIN, PHASE_OCCUPIED, PHASE_PREPARATION
 from .coordinator import LodgifyCoordinator
-from .entity import LodgifyBaseEntity, LodgifyPropertyEntity
+from .entity import LodgifyBaseEntity, LodgifyPropertyEntity, LodgifyStayListenerMixin
 from .models import Booking, Cleaning
 
 
@@ -40,6 +40,8 @@ async def async_setup_entry(
                 LodgifyNextDepartureSensor(coordinator, property_id),
                 LodgifyNextPropertyCleaningSensor(coordinator, property_id),
                 LodgifyCurrentGuestSensor(coordinator, property_id),
+                LodgifyStayPhaseSensor(coordinator, property_id),
+                LodgifyAccessCodeSensor(coordinator, property_id),
             ]
         )
     async_add_entities(entities)
@@ -278,3 +280,95 @@ class LodgifyCurrentGuestSensor(LodgifyPropertyEntity, SensorEntity):
     def extra_state_attributes(self) -> dict[str, Any]:
         booking = self._booking()
         return booking.as_dict() if booking else {}
+
+
+class LodgifyStayPhaseSensor(LodgifyStayListenerMixin, LodgifyPropertyEntity, SensorEntity):
+    """Phase du cycle de séjour : vacant, préparation, occupé, ménage."""
+
+    _attr_icon = "mdi:home-clock"
+    _attr_device_class = SensorDeviceClass.ENUM
+    _attr_options = ["vacant", "preparation", "occupe", "menage"]
+
+    def __init__(self, coordinator: LodgifyCoordinator, property_id: str) -> None:
+        super().__init__(coordinator, property_id, "stay_phase")
+        self._attr_name = "Cycle de séjour"
+
+    def _stay(self):
+        stay = getattr(self.coordinator, "stay", None)
+        return stay.state_for(self._property_id) if stay else None
+
+    @property
+    def native_value(self) -> str | None:
+        state = self._stay()
+        return state.phase if state else None
+
+    @property
+    def extra_state_attributes(self) -> dict[str, Any]:
+        state = self._stay()
+        return state.as_dict() if state else {}
+
+
+class LodgifyAccessCodeSensor(LodgifyStayListenerMixin, LodgifyPropertyEntity, SensorEntity):
+    """Code d'accès de la réservation en cours ou à venir.
+
+    Le code lui-même est un **attribut non enregistré** : il n'entre ni dans
+    l'historique ni dans le logbook. L'état, lui, ne dit que le statut.
+    """
+
+    _attr_icon = "mdi:dialpad"
+    _attr_device_class = SensorDeviceClass.ENUM
+    _attr_options = ["aucun", "manquant", "programme", "actif"]
+    _unrecorded_attributes = frozenset({"code", "guest_name"})
+
+    def __init__(self, coordinator: LodgifyCoordinator, property_id: str) -> None:
+        super().__init__(coordinator, property_id, "access_code")
+        self._attr_name = "Code d\'accès"
+
+    def _stay(self):
+        stay = getattr(self.coordinator, "stay", None)
+        return stay.state_for(self._property_id) if stay else None
+
+    def _relevant(self) -> tuple[str | None, bool]:
+        """(booking_id, séjour en cours ?)"""
+        state = self._stay()
+        if state is None:
+            return None, False
+        if state.phase == PHASE_OCCUPIED and state.booking_id:
+            return state.booking_id, True
+        if state.next_booking_id:
+            return state.next_booking_id, False
+        return state.booking_id, state.phase == PHASE_PREPARATION
+
+    @property
+    def native_value(self) -> str:
+        booking_id, active = self._relevant()
+        if not booking_id:
+            return "aucun"
+        entry = self.coordinator.access_code(booking_id)
+        if entry is None:
+            return "manquant"
+        return "actif" if active else "programme"
+
+    @property
+    def extra_state_attributes(self) -> dict[str, Any]:
+        booking_id, active = self._relevant()
+        if not booking_id:
+            return {}
+        entry = self.coordinator.access_code(booking_id) or {}
+        booking = next(
+            (b for b in self.coordinator.data.bookings if b.id == booking_id), None
+        )
+        return {
+            "booking_id": booking_id,
+            "code": entry.get("code"),
+            "provider": entry.get("provider"),
+            "valid_from": entry.get("valid_from"),
+            "valid_until": entry.get("valid_until"),
+            "created_at": entry.get("created_at"),
+            "guest_name": booking.guest_name if booking else None,
+            "arrival": booking.arrival.isoformat() if booking and booking.arrival else None,
+            "departure": booking.departure.isoformat()
+            if booking and booking.departure
+            else None,
+            "in_progress": active,
+        }

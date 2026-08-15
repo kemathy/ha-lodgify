@@ -118,3 +118,68 @@ async def test_options_flow(hass: HomeAssistant) -> None:
     assert entry.options["days_ahead"] == 60
     assert entry.options["delay_after_checkout_minutes"] == 30
     assert entry.options["workdays"] == ["mon", "tue", "wed", "thu", "fri", "sat"]
+
+
+async def test_options_flow_stay(hass: HomeAssistant) -> None:
+    """Le formulaire du cycle de séjour se valide et enregistre les options."""
+    entry = MockConfigEntry(domain=DOMAIN, data={CONF_API_KEY: "abc"}, title="Lodgify")
+    entry.add_to_hass(hass)
+    with patch(
+        "custom_components.lodgify.async_setup_entry", AsyncMock(return_value=True)
+    ):
+        await hass.config_entries.async_setup(entry.entry_id)
+
+        result = await hass.config_entries.options.async_init(entry.entry_id)
+        assert result["type"] is FlowResultType.MENU
+        assert "stay" in result["menu_options"]
+
+        result = await hass.config_entries.options.async_configure(
+            result["flow_id"], {"next_step_id": "stay"}
+        )
+        assert result["type"] is FlowResultType.FORM
+        result = await hass.config_entries.options.async_configure(
+            result["flow_id"],
+            {
+                "preheat_hours": 8,
+                "preheat_adaptive": True,
+                "preheat_outdoor_entity": "sensor.temperature_exterieure",
+                "preheat_reference_temp": 14,
+                "preheat_hours_per_degree": 0.75,
+                "preheat_hours_min": 2,
+                "preheat_hours_max": 20,
+                "climate_control": True,
+                "climate_entity": "climate.gite",
+                "temp_comfort": 21,
+                "temp_cleaning": 18,
+                "temp_vacant": 11,
+                "access_code_lead_days": 3,
+            },
+        )
+
+    assert result["type"] is FlowResultType.CREATE_ENTRY
+    assert entry.options["preheat_hours"] == 8
+    assert entry.options["preheat_adaptive"] is True
+    assert entry.options["climate_entity"] == "climate.gite"
+    assert entry.options["temp_vacant"] == 11
+
+
+async def test_stay_rules_resolution(hass: HomeAssistant) -> None:
+    """Les surcharges par logement héritent bien des réglages globaux."""
+    from custom_components.lodgify.coordinator import LodgifyCoordinator
+
+    entry = MockConfigEntry(
+        domain=DOMAIN,
+        data={CONF_API_KEY: "abc"},
+        options={
+            "preheat_hours": 6,
+            "temp_comfort": 21,
+            "stay_rules": {"10": {"preheat_hours": 12}},
+        },
+        title="Lodgify",
+    )
+    entry.add_to_hass(hass)
+    coordinator = LodgifyCoordinator(hass, entry)
+
+    assert coordinator.stay_rules_for("11").preheat_hours == 6
+    assert coordinator.stay_rules_for("10").preheat_hours == 12
+    assert coordinator.stay_rules_for("10").temp_comfort == 21  # hérité

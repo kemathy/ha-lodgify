@@ -65,3 +65,49 @@ mark_cleaning:
       default: true
       selector:
         boolean:
+
+set_access_code:
+  name: Enregistrer un code d'accès
+  description: >-
+    Associe un code d'accès (boîte à clés, serrure connectée) à une réservation.
+    Le code est conservé localement dans Home Assistant, jamais renvoyé à Lodgify.
+  fields:
+    booking_id:
+      name: Réservation
+      description: Identifiant Lodgify de la réservation.
+      required: true
+      example: "1041"
+      selector:
+        text:
+    code:
+      name: Code
+      required: true
+      example: "482913"
+      selector:
+        text:
+    valid_from:
+      name: Valide à partir de
+      required: false
+      selector:
+        datetime:
+    valid_until:
+      name: Valide jusqu'à
+      required: false
+      selector:
+        datetime:
+    provider:
+      name: Fournisseur
+      description: Par exemple igloohome, nuki, ttlock.
+      required: false
+      selector:
+        text:
+
+clear_access_code:
+  name: Supprimer un code d'accès
+  description: Retire le code associé à une réservation.
+  fields:
+    booking_id:
+      name: Réservation
+      required: true
+      selector:
+        text:
