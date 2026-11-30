@@ -84,6 +84,9 @@ class Booking:
     guest_email: str | None = None
     guest_phone: str | None = None
     guest_count: int | None = None
+    adults: int | None = None
+    children: int | None = None
+    infants: int | None = None
     source: str | None = None
     nights: int | None = None
     total_amount: float | None = None
@@ -110,6 +113,9 @@ class Booking:
             "guest_email": self.guest_email,
             "guest_phone": self.guest_phone,
             "guest_count": self.guest_count,
+            "adults": self.adults,
+            "children": self.children,
+            "infants": self.infants,
             "source": self.source,
             "nights": self.nights,
             "total_amount": self.total_amount,
@@ -190,6 +196,66 @@ class Cleaning:
         }
 
 
+def _as_int(value: Any) -> int:
+    try:
+        return max(int(float(value)), 0)
+    except (TypeError, ValueError):
+        return 0
+
+
+def _breakdown_of(data: Any) -> tuple[int, int, int] | None:
+    """Lit un objet ``guest_breakdown`` (adults / children / infants)."""
+    if not isinstance(data, dict):
+        return None
+    adults = _as_int(pick(data, "adults"))
+    children = _as_int(pick(data, "children"))
+    infants = _as_int(pick(data, "infants"))
+    if adults + children + infants == 0:
+        return None
+    return adults, children, infants
+
+
+def guest_breakdown(raw: dict[str, Any]) -> tuple[int, int, int]:
+    """Renvoie (adultes, enfants, bébés) d'une réservation Lodgify v2.
+
+    Ordre de préférence :
+
+    1. ``guest_breakdown`` global de la réservation (ou ``total_guest_breakdown``) ;
+    2. somme des ``rooms[].guest_breakdown`` ;
+    3. à défaut, le champ ``people`` (chambres puis réservation), **déprécié**
+       par Lodgify : il ne compte que les adultes, on le prend donc comme tel.
+
+    Renvoie (0, 0, 0) quand l'information est absente.
+    """
+    for key in ("total_guest_breakdown", "guest_breakdown", "guestBreakdown"):
+        found = _breakdown_of(pick(raw, key))
+        if found:
+            return found
+
+    rooms = pick(raw, "rooms", "Rooms", default=[]) or []
+    adults = children = infants = 0
+    legacy = 0
+    for room in rooms:
+        if not isinstance(room, dict):
+            continue
+        found = _breakdown_of(pick(room, "guest_breakdown", "guestBreakdown"))
+        if found:
+            adults += found[0]
+            children += found[1]
+            infants += found[2]
+            continue
+        legacy += _as_int(pick(room, "people", "adults"))
+    if adults + children + infants:
+        return adults + legacy, children, infants
+    if legacy:
+        return legacy, 0, 0
+
+    raw_people = pick(raw, "people", "guests", "total_people")
+    if isinstance(raw_people, (int, float)) and raw_people > 0:
+        return int(raw_people), 0, 0
+    return 0, 0, 0
+
+
 def normalize_property(raw: dict[str, Any]) -> dict[str, Any]:
     """Normalise un logement Lodgify."""
     prop_id = pick(raw, "id", "Id", "property_id")
@@ -219,23 +285,14 @@ def normalize_booking(raw: dict[str, Any]) -> Booking | None:
 
     rooms = pick(raw, "rooms", "Rooms", default=[]) or []
     room_names: list[str] = []
-    people = 0
     for room in rooms:
         if not isinstance(room, dict):
             continue
         name = pick(room, "name", "room_type_name", "Name")
         if name:
             room_names.append(str(name))
-        count = pick(room, "people", "guest_breakdown", "adults")
-        if isinstance(count, (int, float)):
-            people += int(count)
-        elif isinstance(count, dict):
-            people += int(count.get("adults") or 0) + int(count.get("children") or 0)
-
-    if not people:
-        raw_people = pick(raw, "people", "guests", "total_people")
-        if isinstance(raw_people, (int, float)):
-            people = int(raw_people)
+    adults, children, infants = guest_breakdown(raw)
+    people = adults + children
 
     status = str(pick(raw, "status", "Status", default="unknown")).strip().lower()
 
@@ -260,6 +317,9 @@ def normalize_booking(raw: dict[str, Any]) -> Booking | None:
         guest_email=pick(guest, "email", "Email"),
         guest_phone=pick(guest, "phone", "Phone", "phone_number"),
         guest_count=people or None,
+        adults=adults if people else None,
+        children=children if people else None,
+        infants=infants if people else None,
         source=pick(raw, "source_text", "sourceText", "source", "Source"),
         nights=nights,
         total_amount=total_amount,

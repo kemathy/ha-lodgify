@@ -15,7 +15,7 @@ from homeassistant.util import dt as dt_util
 
 from .const import DOMAIN, PHASE_PREPARATION
 from .coordinator import LodgifyCoordinator
-from .entity import LodgifyPropertyEntity, LodgifyStayListenerMixin
+from .entity import LodgifyBaseEntity, LodgifyPropertyEntity, LodgifyStayListenerMixin
 
 
 async def async_setup_entry(
@@ -23,7 +23,7 @@ async def async_setup_entry(
 ) -> None:
     """Crée les capteurs binaires."""
     coordinator: LodgifyCoordinator = hass.data[DOMAIN][entry.entry_id]
-    entities: list[BinarySensorEntity] = []
+    entities: list[BinarySensorEntity] = [LodgifyApiSensor(coordinator)]
     for property_id in coordinator.data.properties:
         entities.append(LodgifyOccupiedSensor(coordinator, property_id))
         entities.append(LodgifyCleaningTodaySensor(coordinator, property_id))
@@ -98,3 +98,42 @@ class LodgifyPreparationSensor(LodgifyStayListenerMixin, LodgifyPropertyEntity, 
     def extra_state_attributes(self) -> dict[str, Any]:
         state = self._stay()
         return state.as_dict() if state else {}
+
+
+class LodgifyApiSensor(LodgifyBaseEntity, BinarySensorEntity):
+    """Connexion à l'API Lodgify : `on` si la dernière synchronisation a réussi.
+
+    Reste disponible même quand l'API ne répond pas : c'est justement son rôle
+    de le signaler à une automatisation.
+    """
+
+    _attr_device_class = BinarySensorDeviceClass.CONNECTIVITY
+
+    def __init__(self, coordinator: LodgifyCoordinator) -> None:
+        super().__init__(coordinator, "api")
+        self._attr_name = "Connexion API"
+
+    @property
+    def available(self) -> bool:
+        return True
+
+    @property
+    def is_on(self) -> bool:
+        return bool(self.coordinator.last_update_success)
+
+    @property
+    def extra_state_attributes(self) -> dict[str, Any]:
+        data = self.coordinator.data
+        last_success = data.last_success if data else None
+        coordinator = self.coordinator
+        return {
+            "last_success": last_success.isoformat() if last_success else None,
+            "last_attempt": coordinator.last_attempt.isoformat()
+            if coordinator.last_attempt
+            else None,
+            "last_failure": coordinator.last_failure.isoformat()
+            if coordinator.last_failure
+            else None,
+            "consecutive_failures": coordinator.consecutive_failures,
+            "last_error": coordinator.last_error,
+        }

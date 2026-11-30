@@ -111,3 +111,66 @@ clear_access_code:
       required: true
       selector:
         text:
+
+get_laundry:
+  name: Lister les lots de linge
+  description: >-
+    Renvoie les lots de blanchisserie (linge sale au départ, linge propre pour
+    l'arrivée suivante, date de ramassage) et des textes prêts à envoyer.
+    Nécessite d'activer le linge dans les options.
+  fields:
+    start_date:
+      name: Date de début
+      description: Filtre sur la date de départ. Par défaut aujourd'hui.
+      required: false
+      selector:
+        date:
+    end_date:
+      name: Date de fin
+      description: Par défaut début + 14 jours (+ 90 jours avec « à notifier seulement »).
+      required: false
+      selector:
+        date:
+    property_id:
+      name: Identifiant du logement
+      required: false
+      selector:
+        text:
+    due_only:
+      name: À notifier seulement
+      description: >-
+        Ne garde que les lots dont la date limite de notification est atteinte
+        (préavis en jours ouvrés de la blanchisserie).
+      required: false
+      default: false
+      selector:
+        boolean:
+    pending_only:
+      name: Non notifiés seulement
+      description: Exclut les lots déjà marqués comme notifiés.
+      required: false
+      default: false
+      selector:
+        boolean:
+
+mark_laundry_notified:
+  name: Marquer des lots de linge comme notifiés
+  description: >-
+    Enregistre que la blanchisserie a été prévenue. Un lot notifié qui change
+    ensuite (voyageurs, dates, annulation) déclenche l'évènement
+    lodgify_laundry_changed.
+  fields:
+    uids:
+      name: Lots
+      description: Un ou plusieurs uid renvoyés par get_laundry.
+      required: true
+      example: '["linen-10-2026-12-05-1041"]'
+      selector:
+        object:
+    notified:
+      name: Notifié
+      description: Mettre à faux pour annuler le marquage.
+      required: false
+      default: true
+      selector:
+        boolean:

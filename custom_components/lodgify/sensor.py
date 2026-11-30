@@ -32,7 +32,12 @@ async def async_setup_entry(
         LodgifyCleaningsTomorrowSensor(coordinator),
         LodgifyNextCleaningSensor(coordinator),
         LodgifyBookingsCountSensor(coordinator),
+        LodgifyLastSyncSensor(coordinator),
     ]
+    if coordinator.global_linen_rules.enabled or any(
+        coordinator.linen_rules_for(pid).enabled for pid in coordinator.data.properties
+    ):
+        entities.append(LodgifyLaundryDueSensor(coordinator))
     for property_id in coordinator.data.properties:
         entities.extend(
             [
@@ -371,4 +376,61 @@ class LodgifyAccessCodeSensor(LodgifyStayListenerMixin, LodgifyPropertyEntity, S
             if booking and booking.departure
             else None,
             "in_progress": active,
+        }
+
+
+class LodgifyLastSyncSensor(LodgifyBaseEntity, SensorEntity):
+    """Horodatage de la dernière synchronisation réussie avec Lodgify."""
+
+    _attr_icon = "mdi:cloud-check-outline"
+    _attr_device_class = SensorDeviceClass.TIMESTAMP
+
+    def __init__(self, coordinator: LodgifyCoordinator) -> None:
+        super().__init__(coordinator, "last_sync")
+        self._attr_name = "Dernière synchronisation"
+
+    @property
+    def available(self) -> bool:
+        return self.coordinator.data is not None
+
+    @property
+    def native_value(self) -> datetime | None:
+        return self.coordinator.data.last_success if self.coordinator.data else None
+
+
+class LodgifyLaundryDueSensor(LodgifyBaseEntity, SensorEntity):
+    """Lots de linge à notifier : préavis atteint et blanchisserie pas encore prévenue."""
+
+    _attr_icon = "mdi:washing-machine"
+    _attr_native_unit_of_measurement = "lots"
+
+    def __init__(self, coordinator: LodgifyCoordinator) -> None:
+        super().__init__(coordinator, "laundry_due")
+        self._attr_name = "Linge à notifier"
+
+    def _due(self):
+        today = dt_util.now().date()
+        return [
+            run
+            for run in self.coordinator.data.laundry
+            if run.departure >= today
+            and run.notify_by <= today
+            and not self.coordinator.laundry_status(run)["notified"]
+        ]
+
+    @property
+    def native_value(self) -> int:
+        return len(self._due())
+
+    @property
+    def extra_state_attributes(self) -> dict[str, Any]:
+        today = dt_util.now().date()
+        upcoming = [r for r in self.coordinator.data.laundry if r.departure >= today]
+        return {
+            "runs": [r.as_dict() for r in self._due()],
+            "next_departure": upcoming[0].departure.isoformat() if upcoming else None,
+            "next_notify_by": upcoming[0].notify_by.isoformat() if upcoming else None,
+            "notified_count": sum(
+                1 for r in upcoming if self.coordinator.laundry_status(r)["notified"]
+            ),
         }

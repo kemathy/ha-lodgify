@@ -95,11 +95,11 @@ async def test_setup_creates_entities(hass: HomeAssistant, mock_api) -> None:
 
     # 1 calendrier ménages + 1 calendrier par logement
     assert len(calendars) == 3
-    # 4 capteurs globaux + 6 par logement (2 logements)
-    assert len(sensors) == 16
+    # 5 capteurs globaux (dont dernière synchro) + 6 par logement (2 logements)
+    assert len(sensors) == 17
     assert len(todos) == 1
-    # occupé, ménage aujourd'hui, préparation — par logement
-    assert len(binaries) == 6
+    # connexion API + (occupé, ménage aujourd'hui, préparation) par logement
+    assert len(binaries) == 7
 
 
 async def test_departures_today_are_queried(hass: HomeAssistant) -> None:

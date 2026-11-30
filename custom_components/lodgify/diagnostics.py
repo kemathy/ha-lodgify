@@ -43,4 +43,13 @@ async def async_get_config_entry_diagnostics(
         "cleanings": async_redact_data(
             [c.as_dict() for c in data.cleanings[:20]], TO_REDACT
         ),
+        "laundry": [
+            {**r.as_dict(), **coordinator.laundry_status(r)} for r in data.laundry[:20]
+        ],
+        "laundry_notified_count": len(coordinator.laundry_notified),
+        "api_health": {
+            "last_update_success": coordinator.last_update_success,
+            "consecutive_failures": coordinator.consecutive_failures,
+            "last_error": coordinator.last_error,
+        },
     }

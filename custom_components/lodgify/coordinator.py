@@ -10,6 +10,7 @@ from typing import Any
 from homeassistant.config_entries import ConfigEntry
 from homeassistant.core import HomeAssistant
 from homeassistant.exceptions import ConfigEntryAuthFailed
+from homeassistant.helpers import issue_registry as ir
 from homeassistant.helpers.aiohttp_client import async_get_clientsession
 from homeassistant.helpers.storage import Store
 from homeassistant.helpers.update_coordinator import DataUpdateCoordinator, UpdateFailed
@@ -76,7 +77,35 @@ from .const import (
     EVENT_BOOKING_NEW,
     EVENT_CLEANING_NEW,
     EVENT_CLEANING_REMOVED,
+    EVENT_LAUNDRY_CHANGED,
+    API_FAILURES_BEFORE_ISSUE,
+    CONF_LAUNDRY_BATH_MATS,
+    CONF_LAUNDRY_BEDS_DOUBLE,
+    CONF_LAUNDRY_BEDS_SINGLE,
+    CONF_LAUNDRY_ENABLED,
+    CONF_LAUNDRY_NOTICE_DAYS,
+    CONF_LAUNDRY_PUBLIC_HOLIDAYS,
+    CONF_LAUNDRY_RULES,
+    CONF_LAUNDRY_SIGNATURE,
+    CONF_LAUNDRY_WORKDAYS,
+    DEFAULT_LAUNDRY_BATH_MATS,
+    DEFAULT_LAUNDRY_BEDS_DOUBLE,
+    DEFAULT_LAUNDRY_BEDS_SINGLE,
+    DEFAULT_LAUNDRY_ENABLED,
+    DEFAULT_LAUNDRY_NOTICE_DAYS,
+    DEFAULT_LAUNDRY_PUBLIC_HOLIDAYS,
+    DEFAULT_LAUNDRY_SIGNATURE,
+    DEFAULT_LAUNDRY_WORKDAYS,
+    ISSUE_API_UNREACHABLE,
+    LAUNDRY_RETENTION_DAYS,
     STORAGE_VERSION,
+)
+from .linen import (
+    LaundryRun,
+    LinenRules,
+    build_laundry_runs,
+    render_cancellation,
+    render_messages,
 )
 from .models import Booking, Cleaning, normalize_booking, normalize_property
 from .scheduling import CleaningRules, build_cleanings
@@ -92,6 +121,7 @@ class LodgifyData:
     properties: dict[str, dict[str, Any]] = field(default_factory=dict)
     bookings: list[Booking] = field(default_factory=list)
     cleanings: list[Cleaning] = field(default_factory=list)
+    laundry: list[LaundryRun] = field(default_factory=list)
     last_success: datetime | None = None
 
     def bookings_for(self, property_id: str) -> list[Booking]:
@@ -116,6 +146,16 @@ class LodgifyCoordinator(DataUpdateCoordinator[LodgifyData]):
         self._code_store: Store = Store(
             hass, STORAGE_VERSION, f"{DOMAIN}.{entry.entry_id}.access_codes"
         )
+        # Registre des lots de linge déjà notifiés à la blanchisserie
+        self.laundry_notified: dict[str, dict[str, Any]] = {}
+        self._laundry_store: Store = Store(
+            hass, STORAGE_VERSION, f"{DOMAIN}.{entry.entry_id}.laundry"
+        )
+        # Santé de la connexion à l'API
+        self.consecutive_failures = 0
+        self.last_error: str | None = None
+        self.last_attempt: datetime | None = None
+        self.last_failure: datetime | None = None
 
         super().__init__(
             hass,
@@ -250,9 +290,188 @@ class LodgifyCoordinator(DataUpdateCoordinator[LodgifyData]):
             return base
         return CleaningRules.from_options(overrides, base)
 
+    # -- Linge --------------------------------------------------------------
+
+    @property
+    def global_linen_rules(self) -> LinenRules:
+        """Réglages du linge communs à tous les logements."""
+        options = {
+            CONF_LAUNDRY_ENABLED: self._opt(CONF_LAUNDRY_ENABLED, DEFAULT_LAUNDRY_ENABLED),
+            CONF_LAUNDRY_WORKDAYS: self._opt(
+                CONF_LAUNDRY_WORKDAYS, DEFAULT_LAUNDRY_WORKDAYS
+            ),
+            CONF_LAUNDRY_PUBLIC_HOLIDAYS: self._opt(
+                CONF_LAUNDRY_PUBLIC_HOLIDAYS, DEFAULT_LAUNDRY_PUBLIC_HOLIDAYS
+            ),
+            CONF_LAUNDRY_NOTICE_DAYS: self._opt(
+                CONF_LAUNDRY_NOTICE_DAYS, DEFAULT_LAUNDRY_NOTICE_DAYS
+            ),
+            CONF_LAUNDRY_BEDS_DOUBLE: self._opt(
+                CONF_LAUNDRY_BEDS_DOUBLE, DEFAULT_LAUNDRY_BEDS_DOUBLE
+            ),
+            CONF_LAUNDRY_BEDS_SINGLE: self._opt(
+                CONF_LAUNDRY_BEDS_SINGLE, DEFAULT_LAUNDRY_BEDS_SINGLE
+            ),
+            CONF_LAUNDRY_BATH_MATS: self._opt(
+                CONF_LAUNDRY_BATH_MATS, DEFAULT_LAUNDRY_BATH_MATS
+            ),
+            CONF_LAUNDRY_SIGNATURE: self._opt(
+                CONF_LAUNDRY_SIGNATURE, DEFAULT_LAUNDRY_SIGNATURE
+            ),
+        }
+        return LinenRules.from_options(options)
+
+    def linen_rules_for(self, property_id: str) -> LinenRules:
+        """Réglages du linge applicables à un logement."""
+        base = self.global_linen_rules
+        overrides = (self._opt(CONF_LAUNDRY_RULES, {}) or {}).get(str(property_id))
+        if not overrides:
+            return base
+        return LinenRules.from_options(overrides, base)
+
+    async def async_load_laundry(self) -> None:
+        """Recharge le registre des lots déjà notifiés."""
+        data = await self._laundry_store.async_load()
+        if isinstance(data, dict) and isinstance(data.get("notified"), dict):
+            self.laundry_notified = data["notified"]
+
+    async def _async_save_laundry(self) -> None:
+        floor = (dt_util.now().date() - timedelta(days=LAUNDRY_RETENTION_DAYS)).isoformat()
+        self.laundry_notified = {
+            uid: entry
+            for uid, entry in self.laundry_notified.items()
+            if (entry.get("run") or {}).get("departure_date", "9999") >= floor
+        }
+        await self._laundry_store.async_save({"notified": self.laundry_notified})
+
+    def laundry_status(self, run: LaundryRun) -> dict[str, Any]:
+        """État de notification d'un lot."""
+        entry = self.laundry_notified.get(run.uid)
+        if not entry:
+            return {"notified": False, "notified_at": None, "changed_since_notified": False}
+        return {
+            "notified": True,
+            "notified_at": entry.get("notified_at"),
+            "changed_since_notified": entry.get("fingerprint") != run.fingerprint,
+        }
+
+    async def async_mark_laundry(self, uids: list[str], notified: bool) -> list[str]:
+        """Marque des lots comme notifiés (ou l'inverse). Renvoie les uid traités."""
+        runs = {r.uid: r for r in (self.data.laundry if self.data else [])}
+        done: list[str] = []
+        now = dt_util.now().isoformat()
+        for uid in uids:
+            if not notified:
+                if self.laundry_notified.pop(uid, None) is not None:
+                    done.append(uid)
+                continue
+            run = runs.get(uid)
+            if run is None:
+                continue
+            self.laundry_notified[uid] = {
+                "notified_at": now,
+                "fingerprint": run.fingerprint,
+                "run": run.as_dict(),
+            }
+            done.append(uid)
+        if done:
+            await self._async_save_laundry()
+            self.async_update_listeners()
+        return done
+
+    async def _async_check_laundry_changes(self, data: LodgifyData) -> None:
+        """Signale les lots déjà notifiés qui ont changé ou disparu."""
+        if not self.laundry_notified:
+            return
+        today = dt_util.now().date().isoformat()
+        current = {r.uid: r for r in data.laundry}
+        changed = False
+        for uid, entry in list(self.laundry_notified.items()):
+            previous = entry.get("run") or {}
+            signature = self.linen_rules_for(str(previous.get("property_id", ""))).signature
+            run = current.get(uid)
+            if run is not None:
+                fingerprint = run.fingerprint
+                if fingerprint in (entry.get("fingerprint"), entry.get("alerted")):
+                    continue
+                entry["alerted"] = fingerprint
+                changed = True
+                self.hass.bus.async_fire(
+                    EVENT_LAUNDRY_CHANGED,
+                    {
+                        "change": "updated",
+                        "uid": uid,
+                        "property_id": run.property_id,
+                        "property_name": run.property_name,
+                        "run": run.as_dict(),
+                        "previous": previous,
+                        **render_messages([run], signature, correction=True),
+                    },
+                )
+                continue
+            if previous.get("departure_date", "") < today or entry.get("cancelled_alerted"):
+                continue
+            entry["cancelled_alerted"] = True
+            changed = True
+            self.hass.bus.async_fire(
+                EVENT_LAUNDRY_CHANGED,
+                {
+                    "change": "cancelled",
+                    "uid": uid,
+                    "property_id": previous.get("property_id"),
+                    "property_name": previous.get("property_name"),
+                    "run": None,
+                    "previous": previous,
+                    **render_cancellation([previous], signature),
+                },
+            )
+        if changed:
+            await self._async_save_laundry()
+
+    # -- Santé --------------------------------------------------------------
+
+    @property
+    def _issue_id(self) -> str:
+        return f"{ISSUE_API_UNREACHABLE}_{self.entry.entry_id}"
+
+    def _record_failure(self, err: Exception) -> None:
+        self.consecutive_failures += 1
+        self.last_error = str(err) or err.__class__.__name__
+        self.last_failure = dt_util.utcnow()
+        if self.consecutive_failures == API_FAILURES_BEFORE_ISSUE:
+            ir.async_create_issue(
+                self.hass,
+                DOMAIN,
+                self._issue_id,
+                is_fixable=False,
+                severity=ir.IssueSeverity.ERROR,
+                translation_key=ISSUE_API_UNREACHABLE,
+                translation_placeholders={
+                    "failures": str(self.consecutive_failures),
+                    "error": self.last_error,
+                },
+            )
+
+    def _record_success(self) -> None:
+        if self.consecutive_failures >= API_FAILURES_BEFORE_ISSUE:
+            ir.async_delete_issue(self.hass, DOMAIN, self._issue_id)
+        self.consecutive_failures = 0
+        self.last_error = None
+
     # -- Mise à jour --------------------------------------------------------
 
     async def _async_update_data(self) -> LodgifyData:
+        self.last_attempt = dt_util.utcnow()
+        try:
+            data = await self._async_fetch()
+        except Exception as err:
+            self._record_failure(err)
+            raise
+        self._record_success()
+        await self._async_check_laundry_changes(data)
+        return data
+
+    async def _async_fetch(self) -> LodgifyData:
         try:
             raw_properties = await self.client.async_get_properties()
             properties = {}
@@ -318,10 +537,18 @@ class LodgifyCoordinator(DataUpdateCoordinator[LodgifyData]):
             tz=tz,
         )
 
+        laundry = build_laundry_runs(
+            bookings,
+            properties,
+            self.linen_rules_for,
+            include_tentative=self.include_tentative,
+        )
+
         data = LodgifyData(
             properties=properties,
             bookings=bookings,
             cleanings=cleanings,
+            laundry=laundry,
             last_success=dt_util.utcnow(),
         )
         self._fire_events(data)

@@ -3,6 +3,41 @@
 Format inspiré de [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/).
 Versionnage [SemVer](https://semver.org/lang/fr/).
 
+## [1.3.0] — 2026-11-30
+
+### Ajouté
+
+- **Linge et blanchisserie** (`linen.py`) : pour chaque départ, un lot avec le
+  linge sale à récupérer, le linge propre à livrer pour l'arrivée suivante, la
+  date de ramassage (premier jour ouvré de la blanchisserie) et la date limite
+  de notification (préavis en jours ouvrés, jours fériés français exclus).
+  Répartition des voyageurs dans les lits configurable (lits doubles /
+  simples), bébés exclus, capacité maximale retenue si le nombre de voyageurs
+  est inconnu.
+- Service `lodgify.get_laundry` : lots filtrables (`due_only`,
+  `pending_only`) et textes prêts à envoyer (mail texte, mail HTML, SMS).
+- Registre des envois : service `lodgify.mark_laundry_notified`, persistant ;
+  évènement `lodgify_laundry_changed` (une fois par changement) quand un lot
+  déjà notifié change ou est annulé, avec un texte de correctif.
+- Capteur `sensor.lodgify_linge_a_notifier`.
+- **Santé de la connexion** : `binary_sensor.lodgify_connexion_api`
+  (toujours disponible), `sensor.lodgify_derniere_synchronisation`, et une
+  alerte dans **Réparations** après 4 échecs consécutifs.
+- Options : entrée **Linge (blanchisserie)**, globale et par logement.
+- Champs `adults`, `children`, `infants` sur les réservations.
+- Diagnostics : lots de linge et santé de l'API.
+- Documentation [Linge et blanchisserie](docs/laundry.md), avec une recette
+  d'automatisation et un filet de sécurité externe (healthchecks.io).
+
+### Corrigé
+
+- **Nombre de voyageurs sous-estimé** : le champ `people` de Lodgify
+  (déprécié, adultes seuls) était lu avant `guest_breakdown` ; les enfants
+  n'étaient donc jamais comptés. `guest_breakdown` est désormais prioritaire.
+- **Réglages d'un logement** : le menu qui suit le choix du logement levait
+  `UnknownStep` sur les versions récentes de Home Assistant (étape
+  `property_menu` sans méthode associée).
+
 ## [1.2.0] — 2026-08-15
 
 ### Validé
