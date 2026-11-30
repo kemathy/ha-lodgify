@@ -89,6 +89,23 @@ from .const import (
     DEFAULT_WORK_END,
     DEFAULT_WORK_START,
     DOMAIN,
+    CONF_LAUNDRY_BATH_MATS,
+    CONF_LAUNDRY_BEDS_DOUBLE,
+    CONF_LAUNDRY_BEDS_SINGLE,
+    CONF_LAUNDRY_ENABLED,
+    CONF_LAUNDRY_NOTICE_DAYS,
+    CONF_LAUNDRY_PUBLIC_HOLIDAYS,
+    CONF_LAUNDRY_RULES,
+    CONF_LAUNDRY_SIGNATURE,
+    CONF_LAUNDRY_WORKDAYS,
+    DEFAULT_LAUNDRY_BATH_MATS,
+    DEFAULT_LAUNDRY_BEDS_DOUBLE,
+    DEFAULT_LAUNDRY_BEDS_SINGLE,
+    DEFAULT_LAUNDRY_ENABLED,
+    DEFAULT_LAUNDRY_NOTICE_DAYS,
+    DEFAULT_LAUNDRY_PUBLIC_HOLIDAYS,
+    DEFAULT_LAUNDRY_SIGNATURE,
+    DEFAULT_LAUNDRY_WORKDAYS,
 )
 from .scheduling import WEEKDAY_KEYS
 
@@ -249,6 +266,55 @@ STAY_DEFAULTS = {
 }
 
 
+def _count(maximum: int, minimum: int = 0) -> NumberSelector:
+    return NumberSelector(
+        NumberSelectorConfig(min=minimum, max=maximum, step=1, mode=NumberSelectorMode.BOX)
+    )
+
+
+def _laundry_schema(values: dict[str, Any], defaults: dict[str, Any]) -> dict:
+    """Champs du linge communs aux réglages globaux et par logement."""
+
+    def _default(key: str) -> Any:
+        return values.get(key, defaults.get(key))
+
+    return {
+        vol.Optional(CONF_LAUNDRY_ENABLED, default=_default(CONF_LAUNDRY_ENABLED)): BooleanSelector(),
+        vol.Optional(
+            CONF_LAUNDRY_WORKDAYS, default=_default(CONF_LAUNDRY_WORKDAYS)
+        ): _workdays_selector(),
+        vol.Optional(
+            CONF_LAUNDRY_PUBLIC_HOLIDAYS, default=_default(CONF_LAUNDRY_PUBLIC_HOLIDAYS)
+        ): BooleanSelector(),
+        vol.Optional(
+            CONF_LAUNDRY_NOTICE_DAYS, default=_default(CONF_LAUNDRY_NOTICE_DAYS)
+        ): _count(10),
+        vol.Optional(
+            CONF_LAUNDRY_BEDS_DOUBLE, default=_default(CONF_LAUNDRY_BEDS_DOUBLE)
+        ): _count(20),
+        vol.Optional(
+            CONF_LAUNDRY_BEDS_SINGLE, default=_default(CONF_LAUNDRY_BEDS_SINGLE)
+        ): _count(20),
+        vol.Optional(
+            CONF_LAUNDRY_BATH_MATS, default=_default(CONF_LAUNDRY_BATH_MATS)
+        ): _count(10),
+        vol.Optional(
+            CONF_LAUNDRY_SIGNATURE, default=_default(CONF_LAUNDRY_SIGNATURE) or ""
+        ): TextSelector(),
+    }
+
+
+LAUNDRY_DEFAULTS = {
+    CONF_LAUNDRY_ENABLED: DEFAULT_LAUNDRY_ENABLED,
+    CONF_LAUNDRY_WORKDAYS: DEFAULT_LAUNDRY_WORKDAYS,
+    CONF_LAUNDRY_PUBLIC_HOLIDAYS: DEFAULT_LAUNDRY_PUBLIC_HOLIDAYS,
+    CONF_LAUNDRY_NOTICE_DAYS: DEFAULT_LAUNDRY_NOTICE_DAYS,
+    CONF_LAUNDRY_BEDS_DOUBLE: DEFAULT_LAUNDRY_BEDS_DOUBLE,
+    CONF_LAUNDRY_BEDS_SINGLE: DEFAULT_LAUNDRY_BEDS_SINGLE,
+    CONF_LAUNDRY_BATH_MATS: DEFAULT_LAUNDRY_BATH_MATS,
+    CONF_LAUNDRY_SIGNATURE: DEFAULT_LAUNDRY_SIGNATURE,
+}
+
 SCHEDULE_DEFAULTS = {
     CONF_CHECKOUT_TIME: DEFAULT_CHECKOUT_TIME,
     CONF_CHECKIN_TIME: DEFAULT_CHECKIN_TIME,
@@ -354,7 +420,7 @@ class LodgifyOptionsFlow(OptionsFlow):
         self, user_input: dict[str, Any] | None = None
     ) -> ConfigFlowResult:
         self._options = dict(self.config_entry.options)
-        menu = ["general", "schedule", "stay"]
+        menu = ["general", "schedule", "stay", "laundry"]
         if self._properties():
             menu.append("property")
         return self.async_show_menu(step_id="init", menu_options=menu)
@@ -434,6 +500,18 @@ class LodgifyOptionsFlow(OptionsFlow):
         schema = vol.Schema(_stay_schema(self._options, STAY_DEFAULTS))
         return self.async_show_form(step_id="stay", data_schema=schema)
 
+    # -- Linge global -------------------------------------------------------
+
+    async def async_step_laundry(
+        self, user_input: dict[str, Any] | None = None
+    ) -> ConfigFlowResult:
+        if user_input is not None:
+            self._options.update(user_input)
+            return self.async_create_entry(title="", data=self._options)
+
+        schema = vol.Schema(_laundry_schema(self._options, LAUNDRY_DEFAULTS))
+        return self.async_show_form(step_id="laundry", data_schema=schema)
+
     # -- Réglages par logement ---------------------------------------------
 
     async def async_step_property(
@@ -442,10 +520,7 @@ class LodgifyOptionsFlow(OptionsFlow):
         properties = self._properties()
         if user_input is not None:
             self._property_id = str(user_input[CONF_PROPERTY_ID])
-            return self.async_show_menu(
-                step_id="property_menu",
-                menu_options=["property_rules", "property_stay"],
-            )
+            return await self.async_step_property_menu()
 
         schema = vol.Schema(
             {
@@ -461,6 +536,15 @@ class LodgifyOptionsFlow(OptionsFlow):
             }
         )
         return self.async_show_form(step_id="property", data_schema=schema)
+
+    async def async_step_property_menu(
+        self, user_input: dict[str, Any] | None = None
+    ) -> ConfigFlowResult:
+        # Home Assistant exige une méthode pour chaque step_id affiché, menus compris.
+        return self.async_show_menu(
+            step_id="property_menu",
+            menu_options=["property_rules", "property_stay", "property_laundry"],
+        )
 
     async def async_step_property_rules(
         self, user_input: dict[str, Any] | None = None
@@ -523,6 +607,39 @@ class LodgifyOptionsFlow(OptionsFlow):
         )
         return self.async_show_form(
             step_id="property_stay",
+            data_schema=schema,
+            description_placeholders={
+                "property": self._properties().get(self._property_id, self._property_id)
+            },
+        )
+
+    async def async_step_property_laundry(
+        self, user_input: dict[str, Any] | None = None
+    ) -> ConfigFlowResult:
+        assert self._property_id is not None
+        rules: dict[str, Any] = dict(self._options.get(CONF_LAUNDRY_RULES, {}))
+
+        if user_input is not None:
+            if user_input.pop(CONF_INHERIT, False):
+                rules.pop(self._property_id, None)
+            else:
+                rules[self._property_id] = user_input
+            self._options[CONF_LAUNDRY_RULES] = rules
+            return self.async_create_entry(title="", data=self._options)
+
+        globals_ = {
+            key: self._options.get(key, default)
+            for key, default in LAUNDRY_DEFAULTS.items()
+        }
+        current = rules.get(self._property_id, {})
+        schema = vol.Schema(
+            {
+                vol.Optional(CONF_INHERIT, default=not current): BooleanSelector(),
+                **_laundry_schema(current, globals_),
+            }
+        )
+        return self.async_show_form(
+            step_id="property_laundry",
             data_schema=schema,
             description_placeholders={
                 "property": self._properties().get(self._property_id, self._property_id)

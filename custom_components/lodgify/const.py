@@ -69,6 +69,34 @@ DEFAULT_TEMP_CLEANING: Final = 18.0
 DEFAULT_TEMP_VACANT: Final = 12.0
 DEFAULT_ACCESS_CODE_LEAD_DAYS: Final = 2
 
+# --- Linge / blanchisserie -------------------------------------------------
+CONF_LAUNDRY_ENABLED: Final = "laundry_enabled"
+CONF_LAUNDRY_WORKDAYS: Final = "laundry_workdays"
+CONF_LAUNDRY_PUBLIC_HOLIDAYS: Final = "laundry_public_holidays"
+CONF_LAUNDRY_NOTICE_DAYS: Final = "laundry_notice_days"
+CONF_LAUNDRY_BEDS_DOUBLE: Final = "laundry_beds_double"
+CONF_LAUNDRY_BEDS_SINGLE: Final = "laundry_beds_single"
+CONF_LAUNDRY_BATH_MATS: Final = "laundry_bath_mats"
+CONF_LAUNDRY_SIGNATURE: Final = "laundry_signature"
+CONF_LAUNDRY_RULES: Final = "laundry_rules"
+
+DEFAULT_LAUNDRY_ENABLED: Final = False
+DEFAULT_LAUNDRY_WORKDAYS: Final = ["mon", "tue", "wed", "thu", "fri"]
+DEFAULT_LAUNDRY_PUBLIC_HOLIDAYS: Final = True
+DEFAULT_LAUNDRY_NOTICE_DAYS: Final = 2
+DEFAULT_LAUNDRY_BEDS_DOUBLE: Final = 2
+DEFAULT_LAUNDRY_BEDS_SINGLE: Final = 4
+DEFAULT_LAUNDRY_BATH_MATS: Final = 1
+DEFAULT_LAUNDRY_SIGNATURE: Final = ""
+
+# Lots notifiés conservés après le départ (jours)
+LAUNDRY_RETENTION_DAYS: Final = 14
+
+# --- Santé de la connexion ---------------------------------------------------
+# Nombre d'échecs consécutifs avant de signaler un problème dans « Réparations »
+API_FAILURES_BEFORE_ISSUE: Final = 4
+ISSUE_API_UNREACHABLE: Final = "api_unreachable"
+
 # Phases du cycle de séjour
 PHASE_VACANT: Final = "vacant"
 PHASE_PREPARATION: Final = "preparation"
@@ -98,6 +126,7 @@ EVENT_CLEANING_NEW: Final = "lodgify_cleaning_new"
 EVENT_CLEANING_REMOVED: Final = "lodgify_cleaning_removed"
 EVENT_STAY_PHASE_CHANGED: Final = "lodgify_stay_phase_changed"
 EVENT_ACCESS_CODE_NEEDED: Final = "lodgify_access_code_needed"
+EVENT_LAUNDRY_CHANGED: Final = "lodgify_laundry_changed"
 
 # --- Services --------------------------------------------------------------
 SERVICE_REFRESH: Final = "refresh"
@@ -106,6 +135,8 @@ SERVICE_GET_BOOKINGS: Final = "get_bookings"
 SERVICE_MARK_CLEANING: Final = "mark_cleaning"
 SERVICE_SET_ACCESS_CODE: Final = "set_access_code"
 SERVICE_CLEAR_ACCESS_CODE: Final = "clear_access_code"
+SERVICE_GET_LAUNDRY: Final = "get_laundry"
+SERVICE_MARK_LAUNDRY_NOTIFIED: Final = "mark_laundry_notified"
 
 ATTR_START_DATE: Final = "start_date"
 ATTR_END_DATE: Final = "end_date"
@@ -117,6 +148,10 @@ ATTR_CODE: Final = "code"
 ATTR_VALID_FROM: Final = "valid_from"
 ATTR_VALID_UNTIL: Final = "valid_until"
 ATTR_PROVIDER: Final = "provider"
+ATTR_DUE_ONLY: Final = "due_only"
+ATTR_PENDING_ONLY: Final = "pending_only"
+ATTR_UIDS: Final = "uids"
+ATTR_NOTIFIED: Final = "notified"
 
 # --- Divers ----------------------------------------------------------------
 STORAGE_VERSION: Final = 1

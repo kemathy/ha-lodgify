@@ -33,7 +33,8 @@
           "general": "General (refresh, horizon)",
           "schedule": "Cleaning scheduling",
           "property": "Per-property settings",
-          "stay": "Stay cycle (heating, access)"
+          "stay": "Stay cycle (heating, access)",
+          "laundry": "Linen (laundry service)"
         }
       },
       "general": {
@@ -105,7 +106,8 @@
         "title": "What do you want to configure for this property?",
         "menu_options": {
           "property_rules": "Cleaning scheduling",
-          "property_stay": "Stay cycle (heating, access)"
+          "property_stay": "Stay cycle (heating, access)",
+          "property_laundry": "Linen (laundry service)"
         }
       },
       "property_stay": {
@@ -126,6 +128,35 @@
           "temp_cleaning": "Setpoint during cleaning (°C)",
           "temp_vacant": "Frost-protection setpoint, empty property (°C)",
           "access_code_lead_days": "Ask for an access code N days before arrival (0 = never)"
+        }
+      },
+      "laundry": {
+        "title": "Linen and laundry",
+        "description": "For each departure, computes the dirty linen to collect and the clean linen to deliver for the next arrival. Applied to every property, overridable per property.",
+        "data": {
+          "laundry_enabled": "Track linen (laundry service)",
+          "laundry_workdays": "Laundry working days",
+          "laundry_public_holidays": "Skip French public holidays",
+          "laundry_notice_days": "Notice before departure (working days)",
+          "laundry_beds_double": "Number of double beds",
+          "laundry_beds_single": "Number of single beds",
+          "laundry_bath_mats": "Bath mats per turnover",
+          "laundry_signature": "Message signature"
+        }
+      },
+      "property_laundry": {
+        "title": "Linen – {property}",
+        "description": "Uncheck \"Use global settings\" to customise this property.",
+        "data": {
+          "inherit": "Use global settings",
+          "laundry_enabled": "Track linen (laundry service)",
+          "laundry_workdays": "Laundry working days",
+          "laundry_public_holidays": "Skip French public holidays",
+          "laundry_notice_days": "Notice before departure (working days)",
+          "laundry_beds_double": "Number of double beds",
+          "laundry_beds_single": "Number of single beds",
+          "laundry_bath_mats": "Bath mats per turnover",
+          "laundry_signature": "Message signature"
         }
       }
     }
@@ -220,6 +251,52 @@
           "description": "Lodgify booking id."
         }
       }
+    },
+    "get_laundry": {
+      "name": "List laundry runs",
+      "description": "Returns laundry runs and ready-to-send texts.",
+      "fields": {
+        "start_date": {
+          "name": "Start date",
+          "description": "Filters on departure date. Defaults to today."
+        },
+        "end_date": {
+          "name": "End date",
+          "description": "Defaults to start + 14 days (+ 90 days with \"due only\")."
+        },
+        "property_id": {
+          "name": "Property",
+          "description": "Lodgify property id."
+        },
+        "due_only": {
+          "name": "Due only",
+          "description": "Runs whose notification deadline has been reached."
+        },
+        "pending_only": {
+          "name": "Pending only",
+          "description": "Skips runs already marked as notified."
+        }
+      }
+    },
+    "mark_laundry_notified": {
+      "name": "Mark laundry runs as notified",
+      "description": "Records that the laundry service has been told.",
+      "fields": {
+        "uids": {
+          "name": "Runs",
+          "description": "One or more uid returned by get_laundry."
+        },
+        "notified": {
+          "name": "Notified",
+          "description": "Set to false to undo."
+        }
+      }
+    }
+  },
+  "issues": {
+    "api_unreachable": {
+      "title": "Lodgify unreachable",
+      "description": "The last {failures} synchronisations with Lodgify failed (last error: {error}). Home Assistant data is no longer up to date: check the internet connection and the API key. This message clears itself after the next successful synchronisation."
     }
   }
 }

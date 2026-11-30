@@ -18,6 +18,10 @@ from .const import (
     ATTR_BOOKING_ID,
     ATTR_CODE,
     ATTR_DONE,
+    ATTR_DUE_ONLY,
+    ATTR_NOTIFIED,
+    ATTR_PENDING_ONLY,
+    ATTR_UIDS,
     ATTR_END_DATE,
     ATTR_PROPERTY_ID,
     ATTR_PROVIDER,
@@ -29,12 +33,15 @@ from .const import (
     MANUFACTURER,
     SERVICE_GET_BOOKINGS,
     SERVICE_GET_CLEANINGS,
+    SERVICE_GET_LAUNDRY,
     SERVICE_CLEAR_ACCESS_CODE,
+    SERVICE_MARK_LAUNDRY_NOTIFIED,
     SERVICE_MARK_CLEANING,
     SERVICE_REFRESH,
     SERVICE_SET_ACCESS_CODE,
 )
 from .coordinator import LodgifyCoordinator
+from .linen import render_messages
 from .stay_manager import LodgifyStayCoordinator
 
 _LOGGER = logging.getLogger(__name__)
@@ -73,11 +80,29 @@ SET_CODE_SCHEMA = vol.Schema(
 
 CLEAR_CODE_SCHEMA = vol.Schema({vol.Required(ATTR_BOOKING_ID): cv.string})
 
+LAUNDRY_SCHEMA = vol.Schema(
+    {
+        vol.Optional(ATTR_START_DATE): cv.date,
+        vol.Optional(ATTR_END_DATE): cv.date,
+        vol.Optional(ATTR_PROPERTY_ID): cv.string,
+        vol.Optional(ATTR_DUE_ONLY, default=False): cv.boolean,
+        vol.Optional(ATTR_PENDING_ONLY, default=False): cv.boolean,
+    }
+)
+
+MARK_LAUNDRY_SCHEMA = vol.Schema(
+    {
+        vol.Required(ATTR_UIDS): vol.All(cv.ensure_list, [cv.string]),
+        vol.Optional(ATTR_NOTIFIED, default=True): cv.boolean,
+    }
+)
+
 
 async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
     """Configure une entrée Lodgify."""
     coordinator = LodgifyCoordinator(hass, entry)
     await coordinator.async_load_access_codes()
+    await coordinator.async_load_laundry()
     await coordinator.async_config_entry_first_refresh()
 
     # Cycle de séjour : recalcul local à la minute, sans appel réseau.
@@ -120,6 +145,8 @@ async def async_unload_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
                 SERVICE_MARK_CLEANING,
                 SERVICE_SET_ACCESS_CODE,
                 SERVICE_CLEAR_ACCESS_CODE,
+                SERVICE_GET_LAUNDRY,
+                SERVICE_MARK_LAUNDRY_NOTIFIED,
             ):
                 hass.services.async_remove(DOMAIN, service)
     return unload_ok
@@ -231,6 +258,66 @@ def _async_register_services(hass: HomeAssistant) -> None:
             if stay is not None:
                 stay.forget_code_request(booking_id)
 
+    async def _get_laundry(call: ServiceCall) -> ServiceResponse:
+        today = dt_util.now().date()
+        due_only = call.data[ATTR_DUE_ONLY]
+        pending_only = call.data[ATTR_PENDING_ONLY]
+        start = call.data.get(ATTR_START_DATE, today)
+        default_span = 90 if due_only else 14
+        end = call.data.get(ATTR_END_DATE, start + timedelta(days=default_span))
+        property_id = call.data.get(ATTR_PROPERTY_ID)
+
+        selected = []
+        signature = ""
+        for coordinator in _coordinators(hass):
+            for run in coordinator.data.laundry:
+                if run.departure < start or run.departure > end:
+                    continue
+                if property_id and run.property_id != str(property_id):
+                    continue
+                if due_only and run.notify_by > today:
+                    continue
+                status = coordinator.laundry_status(run)
+                if pending_only and status["notified"]:
+                    continue
+                selected.append((run, status))
+                signature = signature or coordinator.linen_rules_for(run.property_id).signature
+
+        selected.sort(key=lambda item: (item[0].departure, item[0].property_name))
+        runs = [run for run, _ in selected]
+        warnings = [w for run in runs for w in run.warnings]
+        return {
+            "count": len(runs),
+            "runs": [{**run.as_dict(), **status} for run, status in selected],
+            "warnings": warnings,
+            **render_messages(runs, signature),
+        }
+
+    async def _mark_laundry_notified(call: ServiceCall) -> ServiceResponse:
+        uids = call.data[ATTR_UIDS]
+        notified = call.data[ATTR_NOTIFIED]
+        done: list[str] = []
+        for coordinator in _coordinators(hass):
+            done += await coordinator.async_mark_laundry(uids, notified)
+        unknown = [uid for uid in uids if uid not in done]
+        if unknown:
+            _LOGGER.warning("Lots de linge inconnus ou déjà dans cet état : %s", unknown)
+        return {"updated": done, "unknown": unknown}
+
+    hass.services.async_register(
+        DOMAIN,
+        SERVICE_GET_LAUNDRY,
+        _get_laundry,
+        schema=LAUNDRY_SCHEMA,
+        supports_response=SupportsResponse.ONLY,
+    )
+    hass.services.async_register(
+        DOMAIN,
+        SERVICE_MARK_LAUNDRY_NOTIFIED,
+        _mark_laundry_notified,
+        schema=MARK_LAUNDRY_SCHEMA,
+        supports_response=SupportsResponse.OPTIONAL,
+    )
     hass.services.async_register(
         DOMAIN, SERVICE_MARK_CLEANING, _mark_cleaning, schema=MARK_SCHEMA
     )

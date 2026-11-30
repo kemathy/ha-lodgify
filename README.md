@@ -45,6 +45,7 @@ Lodgify (API v2)  ──▶  réservations  ──▶  moteur de planification  
 | [Entités](docs/entities.md) | Référence complète des entités et de leurs attributs |
 | [Services & évènements](docs/services.md) | `lodgify.get_cleanings`, évènements du bus… |
 | [Cycle de séjour](docs/stay-automation.md) | Chauffage avant l'arrivée, codes d'accès |
+| [Linge et blanchisserie](docs/laundry.md) | Lots de linge, préavis, messages, filet de sécurité |
 | [Recettes d'automatisation](docs/automations.md) | 12 exemples prêts à coller |
 | [Dépannage](docs/troubleshooting.md) | Erreurs courantes, logs, diagnostic |
 | [Feuille de route](docs/roadmap.md) | Ce qui arrive ensuite, à commencer par WhatsApp |

@@ -146,6 +146,13 @@ data:
   booking_id: "1041"
 ```
 
+### `lodgify.get_laundry` et `lodgify.mark_laundry_notified`
+
+Lots de blanchisserie et registre des envois : voir
+[Linge et blanchisserie](laundry.md#service-lodgifyget_laundry).
+
+---
+
 ### `lodgify.refresh`
 
 Force une récupération immédiate des données, sans attendre l'intervalle.
@@ -175,6 +182,7 @@ chaque redémarrage déclencherait une avalanche de notifications.
 | `lodgify_cleaning_removed` | Un ménage disparaît |
 | `lodgify_stay_phase_changed` | Un logement change de phase de séjour |
 | `lodgify_access_code_needed` | Une arrivée approche sans code enregistré |
+| `lodgify_laundry_changed` | Un lot de linge déjà notifié change ou est annulé ([détails](laundry.md#évènement-lodgify_laundry_changed)) |
 
 ### Données transmises
 

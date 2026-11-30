@@ -90,6 +90,41 @@ Identique, pour le lendemain.
 **Attributs** : `bookings` (50 premières), `last_update` (dernier
 rafraîchissement réussi).
 
+### `sensor.lodgify_derniere_synchronisation` — Dernière synchronisation
+
+| | |
+|---|---|
+| État | Horodatage de la dernière synchronisation réussie avec Lodgify |
+| Classe | `timestamp` |
+
+### `binary_sensor.lodgify_connexion_api` — Connexion API
+
+| | |
+|---|---|
+| État | `on` si la dernière synchronisation a réussi, `off` sinon |
+| Classe | `connectivity` |
+
+Reste **disponible** quand l'API ne répond pas : c'est justement son rôle de le
+signaler à une automatisation.
+
+**Attributs** : `last_success`, `last_attempt`, `last_failure`,
+`consecutive_failures`, `last_error`.
+
+Après **4 échecs consécutifs**, une alerte « Lodgify injoignable » apparaît
+aussi dans **Paramètres → Réparations** ; elle disparaît seule à la
+synchronisation réussie suivante.
+
+### `sensor.lodgify_linge_a_notifier` — Linge à notifier
+
+Créé seulement si le linge est activé. Voir [Linge et blanchisserie](laundry.md).
+
+| | |
+|---|---|
+| État | Lots dont le préavis est atteint et pas encore notifiés |
+| Unité | `lots` |
+
+**Attributs** : `runs`, `next_departure`, `next_notify_by`, `notified_count`.
+
 ---
 
 ## Entités par logement
@@ -209,7 +244,8 @@ Exposés dans les attributs des capteurs de réservation et par le service
 | `arrival` / `departure` | Dates (AAAA-MM-JJ) |
 | `status` | `booked`, `tentative`, `open`, `declined`… (en minuscules) |
 | `guest_name` / `guest_email` / `guest_phone` | Voyageur, si fourni |
-| `guest_count` | Nombre de personnes, agrégé sur les chambres |
+| `guest_count` | Nombre de personnes (adultes + enfants, bébés exclus) |
+| `adults` / `children` / `infants` | Détail des voyageurs, lu dans `guest_breakdown` |
 | `source` | Canal (Airbnb, Booking.com, direct…) |
 | `nights` | Nombre de nuits |
 | `total_amount` / `currency` | Montant, si fourni |
