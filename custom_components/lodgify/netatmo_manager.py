@@ -100,6 +100,8 @@ class NetatmoCoordinator(DataUpdateCoordinator[dict[str, NetatmoHome]]):
         self.applied: dict[str, str] = {}
         self._attempted: dict[str, str] = {}
         self.failures: dict[str, int] = {}
+        # Durée choisie dans HA, en heures ; sinon celle réglée dans l'app Netatmo.
+        self.manual_hours: dict[str, float] = {}
         self._api_lock = asyncio.Lock()
         super().__init__(
             hass,
@@ -254,6 +256,34 @@ class NetatmoCoordinator(DataUpdateCoordinator[dict[str, NetatmoHome]]):
         async with self._api_lock:
             await self.client.async_switch_schedule(home, schedule_id)
         await self.async_refresh()
+
+    def hours_for(self, property_id: str) -> float:
+        """Durée d'une consigne manuelle, en heures."""
+        home = self.home_for(property_id)
+        default = home.default_minutes / 60 if home else 3
+        return self.manual_hours.get(property_id, default)
+
+    async def async_set_temperature(
+        self, property_id: str, temperature: float | None
+    ) -> None:
+        """Consigne manuelle à durée limitée ; None pour reprendre le planning.
+
+        L'heure de fin est transmise à Netatmo, qui gère le retour : aucune
+        minuterie ici, donc rien à rattraper si Home Assistant s'arrête.
+        """
+        home = self.home_for(property_id)
+        if home is None:
+            raise NetatmoError("domicile introuvable dans Netatmo")
+        async with self._api_lock:
+            if temperature is None:
+                await self.client.async_clear_setpoint(home)
+                home.setpoint_mode, home.setpoint_end = "home", None
+            else:
+                end = int(dt_util.utcnow().timestamp() + self.hours_for(property_id) * 3600)
+                await self.client.async_set_setpoint(home, temperature, end)
+                home.setpoint, home.setpoint_mode = temperature, "manual"
+                home.setpoint_end = end
+        self.async_update_listeners()
 
     # -- Alertes --------------------------------------------------------------
 

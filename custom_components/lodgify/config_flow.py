@@ -140,7 +140,14 @@ from .netatmo import (
 from .netatmo_manager import async_clear_issues, state_store, token_store
 from .scheduling import WEEKDAY_KEYS
 
-NETATMO_ENTITY_KEYS = ("heating_plan", "temperature", "setpoint", "boiler", "netatmo")
+NETATMO_ENTITY_KEYS = (
+    "heating_plan",
+    "temperature",
+    "setpoint",
+    "boiler",
+    "thermostat",
+    "manual_hours",
+)
 
 WEEKDAY_LABELS = {
     "mon": "Lundi",

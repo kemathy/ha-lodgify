@@ -3,6 +3,16 @@
 Format inspiré de [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/).
 Versionnage [SemVer](https://semver.org/lang/fr/).
 
+## [1.5.0] — 2026-12-18
+
+### Ajouté
+
+- **Thermostat Netatmo** (`climate`) : consigne manuelle à durée limitée. L'heure
+  de fin est transmise à Netatmo, qui revient seul au planning, même si Home
+  Assistant est arrêté. Le mode Auto annule la consigne manuelle.
+- `number` « Durée de la consigne manuelle » : reprend par défaut la durée réglée
+  dans l'app Netatmo (3 h en général).
+
 ## [1.4.0] — 2026-12-18
 
 ### Ajouté
