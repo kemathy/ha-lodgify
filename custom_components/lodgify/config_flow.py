@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import logging
+import secrets
 from typing import Any
 
 import voluptuous as vol
@@ -13,6 +14,7 @@ from homeassistant.config_entries import (
     OptionsFlow,
 )
 from homeassistant.core import callback
+from homeassistant.helpers import entity_registry as er
 from homeassistant.helpers.aiohttp_client import async_get_clientsession
 from homeassistant.helpers.selector import (
     BooleanSelector,
@@ -30,6 +32,7 @@ from homeassistant.helpers.selector import (
     TextSelectorType,
     TimeSelector,
 )
+from homeassistant.util import dt as dt_util
 
 from .api import LodgifyApiError, LodgifyAuthError, LodgifyClient
 from .const import (
@@ -106,8 +109,38 @@ from .const import (
     DEFAULT_LAUNDRY_PUBLIC_HOLIDAYS,
     DEFAULT_LAUNDRY_SIGNATURE,
     DEFAULT_LAUNDRY_WORKDAYS,
+    CONF_ARRIVAL_TIME,
+    CONF_CLIENT_ID,
+    CONF_CLIENT_SECRET,
+    CONF_DEPARTURE_TIME,
+    CONF_HOME_ID,
+    CONF_NETATMO_CODE,
+    CONF_NETATMO_LINKED_AT,
+    CONF_NETATMO_RULES,
+    CONF_PLAN_ENABLED,
+    CONF_SUMMER_OCCUPIED,
+    CONF_SUMMER_START,
+    CONF_SUMMER_VACANT,
+    CONF_WINTER_OCCUPIED,
+    CONF_WINTER_START,
+    CONF_WINTER_VACANT,
+    DEFAULT_SUMMER_START,
+    DEFAULT_WINTER_START,
 )
+from .heating_plan import parse_day_month
+from .netatmo import (
+    REDIRECT_URI,
+    NetatmoAuthError,
+    NetatmoClient,
+    NetatmoError,
+    NetatmoHome,
+    authorize_url,
+    extract_code,
+)
+from .netatmo_manager import async_clear_issues, state_store, token_store
 from .scheduling import WEEKDAY_KEYS
+
+NETATMO_ENTITY_KEYS = ("heating_plan", "temperature", "setpoint", "boiler", "netatmo")
 
 WEEKDAY_LABELS = {
     "mon": "Lundi",
@@ -413,6 +446,12 @@ class LodgifyOptionsFlow(OptionsFlow):
     def __init__(self) -> None:
         self._options: dict[str, Any] = {}
         self._property_id: str | None = None
+        # Connexion Netatmo en cours : enregistrée seulement à la fin.
+        self._netatmo_tokens: dict[str, Any] = {}
+        self._netatmo_state = ""
+        self._netatmo_linked = False
+        self._netatmo_homes: dict[str, NetatmoHome] = {}
+        self._home_id: str | None = None
 
     # -- Menu ---------------------------------------------------------------
 
@@ -422,6 +461,7 @@ class LodgifyOptionsFlow(OptionsFlow):
         self._options = dict(self.config_entry.options)
         menu = ["general", "schedule", "stay", "laundry"]
         if self._properties():
+            menu.append("netatmo")
             menu.append("property")
         return self.async_show_menu(step_id="init", menu_options=menu)
 
@@ -645,3 +685,250 @@ class LodgifyOptionsFlow(OptionsFlow):
                 "property": self._properties().get(self._property_id, self._property_id)
             },
         )
+
+    # -- Chauffage Netatmo --------------------------------------------------
+
+    async def async_step_netatmo(
+        self, user_input: dict[str, Any] | None = None
+    ) -> ConfigFlowResult:
+        """Connexion au premier passage, menu ensuite."""
+        stored = await token_store(self.hass, self.config_entry.entry_id).async_load()
+        if not stored or not stored.get("refresh_token"):
+            return await self.async_step_netatmo_link()
+        self._netatmo_tokens = stored
+        return self.async_show_menu(
+            step_id="netatmo",
+            menu_options=["netatmo_home", "netatmo_link", "netatmo_unlink"],
+        )
+
+    async def async_step_netatmo_link(
+        self, user_input: dict[str, Any] | None = None
+    ) -> ConfigFlowResult:
+        """Identifiants de l'application créée sur dev.netatmo.com."""
+        if user_input is not None:
+            self._netatmo_tokens = {
+                key: user_input[key].strip() for key in (CONF_CLIENT_ID, CONF_CLIENT_SECRET)
+            }
+            self._netatmo_state = secrets.token_urlsafe(16)
+            return await self.async_step_netatmo_code()
+
+        schema = vol.Schema(
+            {
+                vol.Required(
+                    CONF_CLIENT_ID,
+                    description={
+                        "suggested_value": self._netatmo_tokens.get(CONF_CLIENT_ID)
+                    },
+                ): TextSelector(),
+                vol.Required(CONF_CLIENT_SECRET): TextSelector(
+                    TextSelectorConfig(type=TextSelectorType.PASSWORD)
+                ),
+            }
+        )
+        return self.async_show_form(
+            step_id="netatmo_link",
+            data_schema=schema,
+            description_placeholders={
+                "portal": "https://dev.netatmo.com/apps",
+                "redirect": REDIRECT_URI,
+            },
+        )
+
+    async def async_step_netatmo_code(
+        self, user_input: dict[str, Any] | None = None
+    ) -> ConfigFlowResult:
+        """Récupère le code d'autorisation et vérifie l'accès au chauffage."""
+        errors: dict[str, str] = {}
+        if user_input is not None:
+            client = NetatmoClient(
+                async_get_clientsession(self.hass), self._netatmo_tokens
+            )
+            try:
+                await client.async_exchange_code(
+                    extract_code(user_input[CONF_NETATMO_CODE], self._netatmo_state)
+                )
+                homes = await client.async_get_homes()
+            except (ValueError, NetatmoAuthError):
+                errors["base"] = "netatmo_code"
+            except NetatmoError:
+                errors["base"] = "netatmo_unreachable"
+            else:
+                if homes:
+                    self._netatmo_tokens = client.tokens
+                    self._netatmo_homes = homes
+                    self._netatmo_linked = True
+                    return await self.async_step_netatmo_home()
+                errors["base"] = "netatmo_no_schedule"
+
+        return self.async_show_form(
+            step_id="netatmo_code",
+            data_schema=vol.Schema({vol.Required(CONF_NETATMO_CODE): TextSelector()}),
+            errors=errors,
+            description_placeholders={
+                "url": authorize_url(
+                    self._netatmo_tokens[CONF_CLIENT_ID], self._netatmo_state
+                )
+            },
+        )
+
+    async def async_step_netatmo_home(
+        self, user_input: dict[str, Any] | None = None
+    ) -> ConfigFlowResult:
+        """Associe un logement à un domicile ; sauté s'il n'y a pas de choix."""
+        if not self._netatmo_homes:
+            coordinator = self.hass.data[DOMAIN][self.config_entry.entry_id].netatmo
+            if coordinator is not None:
+                await coordinator.async_refresh()  # relit les plannings créés entre-temps
+                if coordinator.last_update_success:
+                    self._netatmo_homes = coordinator.data or {}
+        homes = self._netatmo_homes
+        if not homes:
+            return self.async_abort(reason="netatmo_unreachable")
+
+        properties = self._properties()
+        if user_input is not None:
+            self._property_id = user_input.get(CONF_PROPERTY_ID, next(iter(properties)))
+            self._home_id = user_input.get(CONF_HOME_ID, next(iter(homes)))
+            return await self.async_step_netatmo_plan()
+        if len(properties) == 1 and len(homes) == 1:
+            return await self.async_step_netatmo_home({})
+
+        def _dropdown(choices: dict[str, str]) -> SelectSelector:
+            return SelectSelector(
+                SelectSelectorConfig(
+                    options=[
+                        SelectOptionDict(value=value, label=label)
+                        for value, label in choices.items()
+                    ],
+                    mode=SelectSelectorMode.DROPDOWN,
+                )
+            )
+
+        rules = self._options.get(CONF_NETATMO_RULES) or {}
+        schema: dict[Any, Any] = {}
+        if len(properties) > 1:
+            schema[vol.Required(CONF_PROPERTY_ID)] = _dropdown(properties)
+        if len(homes) > 1:
+            current = next((r[CONF_HOME_ID] for r in rules.values()), None)
+            schema[
+                vol.Required(
+                    CONF_HOME_ID,
+                    description={"suggested_value": current if current in homes else None},
+                )
+            ] = _dropdown({home.id: home.name for home in homes.values()})
+        return self.async_show_form(step_id="netatmo_home", data_schema=vol.Schema(schema))
+
+    async def async_step_netatmo_plan(
+        self, user_input: dict[str, Any] | None = None
+    ) -> ConfigFlowResult:
+        """Plannings par saison et par occupation."""
+        assert self._property_id is not None and self._home_id is not None
+        home = self._netatmo_homes[self._home_id]
+        rules: dict[str, Any] = dict(self._options.get(CONF_NETATMO_RULES) or {})
+        errors: dict[str, str] = {}
+
+        if user_input is not None:
+            dates = {}
+            for key in (CONF_SUMMER_START, CONF_WINTER_START):
+                try:
+                    dates[key] = parse_day_month(user_input[key])
+                except ValueError:
+                    errors[key] = "invalid_date"
+            if len(dates) == 2 and len(set(dates.values())) == 1:
+                errors["base"] = "same_dates"
+            if not errors:
+                rules[self._property_id] = {CONF_HOME_ID: home.id, **user_input}
+                self._options[CONF_NETATMO_RULES] = rules
+                if self._netatmo_linked:
+                    await token_store(self.hass, self.config_entry.entry_id).async_save(
+                        self._netatmo_tokens
+                    )
+                    # Change les options, donc recharge avec les nouveaux jetons.
+                    self._options[CONF_NETATMO_LINKED_AT] = dt_util.utcnow().isoformat()
+                return self.async_create_entry(title="", data=self._options)
+
+        current = user_input or rules.get(self._property_id, {})
+        coordinator = self.hass.data[DOMAIN][self.config_entry.entry_id]
+        cleaning_rules = coordinator.rules_for(self._property_id)
+        schedules = SelectSelector(
+            SelectSelectorConfig(
+                options=[
+                    SelectOptionDict(value=schedule_id, label=name)
+                    for schedule_id, name in home.schedules.items()
+                ],
+                mode=SelectSelectorMode.DROPDOWN,
+            )
+        )
+
+        def _schedule(key: str) -> vol.Required:
+            value = current.get(key)
+            return vol.Required(
+                key,
+                description={
+                    "suggested_value": value if value in home.schedules else None
+                },
+            )
+
+        schema = vol.Schema(
+            {
+                vol.Required(
+                    CONF_PLAN_ENABLED, default=current.get(CONF_PLAN_ENABLED, True)
+                ): BooleanSelector(),
+                _schedule(CONF_WINTER_OCCUPIED): schedules,
+                _schedule(CONF_WINTER_VACANT): schedules,
+                _schedule(CONF_SUMMER_OCCUPIED): schedules,
+                _schedule(CONF_SUMMER_VACANT): schedules,
+                vol.Required(
+                    CONF_SUMMER_START,
+                    default=current.get(CONF_SUMMER_START, DEFAULT_SUMMER_START),
+                ): TextSelector(),
+                vol.Required(
+                    CONF_WINTER_START,
+                    default=current.get(CONF_WINTER_START, DEFAULT_WINTER_START),
+                ): TextSelector(),
+                vol.Required(
+                    CONF_ARRIVAL_TIME,
+                    default=current.get(
+                        CONF_ARRIVAL_TIME, cleaning_rules.checkin_time.isoformat()
+                    ),
+                ): TimeSelector(),
+                vol.Required(
+                    CONF_DEPARTURE_TIME,
+                    default=current.get(
+                        CONF_DEPARTURE_TIME, cleaning_rules.checkout_time.isoformat()
+                    ),
+                ): TimeSelector(),
+            }
+        )
+        return self.async_show_form(
+            step_id="netatmo_plan",
+            data_schema=schema,
+            errors=errors,
+            description_placeholders={
+                "property": self._properties().get(self._property_id, self._property_id),
+                "home": home.name,
+            },
+        )
+
+    async def async_step_netatmo_unlink(
+        self, user_input: dict[str, Any] | None = None
+    ) -> ConfigFlowResult:
+        """Déconnecte Netatmo et efface ses jetons."""
+        if user_input is None:
+            return self.async_show_form(step_id="netatmo_unlink", data_schema=vol.Schema({}))
+        entry_id = self.config_entry.entry_id
+        await token_store(self.hass, entry_id).async_remove()
+        await state_store(self.hass, entry_id).async_remove()
+        async_clear_issues(self.hass, entry_id)
+        registry = er.async_get(self.hass)
+        unique_ids = {f"{entry_id}_netatmo"} | {
+            f"{entry_id}_{property_id}_{key}"
+            for property_id in self._options.get(CONF_NETATMO_RULES) or {}
+            for key in NETATMO_ENTITY_KEYS
+        }
+        for entity in er.async_entries_for_config_entry(registry, entry_id):
+            if entity.unique_id in unique_ids:
+                registry.async_remove(entity.entity_id)
+        self._options.pop(CONF_NETATMO_RULES, None)
+        self._options.pop(CONF_NETATMO_LINKED_AT, None)
+        return self.async_create_entry(title="", data=self._options)

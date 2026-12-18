@@ -34,7 +34,8 @@
           "schedule": "Planification des ménages",
           "property": "Réglages d'un logement",
           "stay": "Cycle de séjour (chauffage, accès)",
-          "laundry": "Linge (blanchisserie)"
+          "laundry": "Linge (blanchisserie)",
+          "netatmo": "Chauffage Netatmo (plannings)"
         }
       },
       "general": {
@@ -158,7 +159,71 @@
           "laundry_bath_mats": "Tapis de bain par rotation",
           "laundry_signature": "Signature des messages"
         }
+      },
+      "netatmo": {
+        "title": "Chauffage Netatmo",
+        "menu_options": {
+          "netatmo_home": "Choisir les plannings",
+          "netatmo_link": "Reconnecter le compte",
+          "netatmo_unlink": "Déconnecter Netatmo"
+        }
+      },
+      "netatmo_link": {
+        "title": "Connecter Netatmo",
+        "description": "Crée une application sur [le portail développeur Netatmo]({portal}), renseigne `{redirect}` comme « redirect URI », puis recopie ses identifiants ici.",
+        "data": {
+          "client_id": "Client ID",
+          "client_secret": "Client secret"
+        }
+      },
+      "netatmo_code": {
+        "title": "Autoriser l'accès",
+        "description": "1. [Ouvre cette page Netatmo]({url}) et accepte, avec le compte qui gère le logement.\n2. Le navigateur affiche ensuite une page d'erreur : c'est normal.\n3. Copie l'adresse complète de cette page et colle-la ci-dessous sans attendre, le code expire vite.",
+        "data": {
+          "code": "Adresse de la page d'erreur (ou code seul)"
+        }
+      },
+      "netatmo_home": {
+        "title": "Domicile",
+        "description": "Seuls les domiciles Netatmo qui ont un planning de chauffe sont proposés.",
+        "data": {
+          "property_id": "Logement Lodgify",
+          "home_id": "Domicile Netatmo"
+        }
+      },
+      "netatmo_plan": {
+        "title": "Plannings de {property}",
+        "description": "Plannings trouvés dans le domicile Netatmo « {home} ». Un même planning peut servir plusieurs fois. À la validation, le planning correspondant à la situation actuelle est activé.",
+        "data": {
+          "enabled": "Bascule automatique",
+          "winter_occupied": "Hiver, logement occupé",
+          "winter_vacant": "Hiver, logement vide",
+          "summer_occupied": "Été, logement occupé",
+          "summer_vacant": "Été, logement vide",
+          "summer_start": "Début de l'été (JJ/MM)",
+          "winter_start": "Début de l'hiver (JJ/MM)",
+          "arrival_time": "Heure de bascule le jour d'arrivée",
+          "departure_time": "Heure de bascule le jour du départ"
+        },
+        "data_description": {
+          "arrival_time": "Mets une heure plus tôt que l'arrivée pour préchauffer, surtout avec un plancher chauffant.",
+          "departure_time": "Si un autre voyageur arrive le même jour, le planning « occupé » reste en place."
+        }
+      },
+      "netatmo_unlink": {
+        "title": "Déconnecter Netatmo",
+        "description": "Les jetons et les réglages de plannings seront effacés. Le planning actif dans Netatmo ne change pas."
       }
+    },
+    "error": {
+      "netatmo_code": "Code refusé ou expiré. Rouvre le lien et colle la nouvelle adresse ; si l'erreur persiste, vérifie le Client ID et le secret.",
+      "netatmo_unreachable": "Netatmo ne répond pas. Réessaie dans un instant.",
+      "netatmo_no_schedule": "Aucun planning de chauffe trouvé sur ce compte Netatmo.",
+      "invalid_date": "Date attendue au format JJ/MM, par exemple 15/05.",
+      "same_dates": "L'été et l'hiver ne peuvent pas commencer le même jour."
+    },
+    "abort": {
+      "netatmo_unreachable": "Impossible de lire les plannings Netatmo. Réessaie, ou reconnecte le compte."
     }
   },
   "services": {
@@ -297,6 +362,14 @@
     "api_unreachable": {
       "title": "Lodgify injoignable",
       "description": "Les {failures} dernières synchronisations avec Lodgify ont échoué (dernière erreur : {error}). Les données de Home Assistant ne sont plus à jour : vérifie la connexion internet et la clé API. Ce message disparaît tout seul à la prochaine synchronisation réussie."
+    },
+    "netatmo_auth": {
+      "title": "Netatmo : connexion perdue",
+      "description": "Netatmo refuse l'accès : le planning de chauffe n'est plus piloté. Ouvre les options de Lodgify, puis « Chauffage Netatmo » et « Reconnecter le compte »."
+    },
+    "heating_plan_failed": {
+      "title": "{property} : planning de chauffe non appliqué",
+      "description": "Plusieurs tentatives de bascule ont échoué (dernière erreur : {error}). Vérifie le planning actif dans l'app Netatmo. Les essais continuent, et ce message disparaîtra dès que la bascule aura réussi."
     }
   }
 }

@@ -5,7 +5,7 @@ from __future__ import annotations
 import logging
 from dataclasses import dataclass, field
 from datetime import date, datetime, timedelta
-from typing import Any
+from typing import TYPE_CHECKING, Any
 
 from homeassistant.config_entries import ConfigEntry
 from homeassistant.core import HomeAssistant
@@ -111,6 +111,9 @@ from .models import Booking, Cleaning, normalize_booking, normalize_property
 from .scheduling import CleaningRules, build_cleanings
 from .stay import StayRules
 
+if TYPE_CHECKING:
+    from .netatmo_manager import NetatmoCoordinator
+
 _LOGGER = logging.getLogger(__name__)
 
 
@@ -151,6 +154,8 @@ class LodgifyCoordinator(DataUpdateCoordinator[LodgifyData]):
         self._laundry_store: Store = Store(
             hass, STORAGE_VERSION, f"{DOMAIN}.{entry.entry_id}.laundry"
         )
+        # Chauffage Netatmo, si un compte est connecté
+        self.netatmo: NetatmoCoordinator | None = None
         # Santé de la connexion à l'API
         self.consecutive_failures = 0
         self.last_error: str | None = None

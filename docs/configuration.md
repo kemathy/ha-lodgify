@@ -5,13 +5,15 @@
 Toute la configuration se fait dans l'interface : **Paramètres → Appareils et
 services → Lodgify → Configurer**. Rien ne se règle dans `configuration.yaml`.
 
-L'écran de configuration présente un **menu à trois entrées**.
+L'écran de configuration présente un **menu**.
 
 ```text
 Configurer
 ├── Général ................... rafraîchissement, horizon, statuts
 ├── Planification des ménages . règles appliquées à tous les logements
 ├── Cycle de séjour ........... préchauffage, consignes, code d'accès
+├── Linge (blanchisserie) ..... lots, préavis, lits
+├── Chauffage Netatmo ......... compte, domicile, plannings (voir netatmo.md)
 └── Réglages d'un logement .... surcharges, au choix planification ou séjour
 ```
 

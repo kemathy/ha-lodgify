@@ -42,6 +42,12 @@ from .const import (
 )
 from .coordinator import LodgifyCoordinator
 from .linen import render_messages
+from .netatmo_manager import (
+    async_clear_issues,
+    async_create_netatmo,
+    state_store,
+    token_store,
+)
 from .stay_manager import LodgifyStayCoordinator
 
 _LOGGER = logging.getLogger(__name__)
@@ -49,6 +55,7 @@ _LOGGER = logging.getLogger(__name__)
 PLATFORMS: list[Platform] = [
     Platform.BINARY_SENSOR,
     Platform.CALENDAR,
+    Platform.SELECT,
     Platform.SENSOR,
     Platform.TODO,
 ]
@@ -112,6 +119,15 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
         coordinator.async_add_listener(coordinator.stay.async_update_listeners_soon)
     )
 
+    # Planning de chauffe : contrôle à la minute, bascule seulement au besoin.
+    coordinator.netatmo = await async_create_netatmo(hass, coordinator)
+    if coordinator.netatmo is not None:
+        entry.async_on_unload(
+            coordinator.stay.async_add_listener(coordinator.netatmo.async_tick)
+        )
+        # Un abonné permanent garde les relances actives, même sans entité.
+        entry.async_on_unload(coordinator.netatmo.async_add_listener(lambda: None))
+
     hass.data.setdefault(DOMAIN, {})[entry.entry_id] = coordinator
 
     # L'appareil « compte » doit exister avant les appareils logement, qui le
@@ -150,6 +166,13 @@ async def async_unload_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
             ):
                 hass.services.async_remove(DOMAIN, service)
     return unload_ok
+
+
+async def async_remove_entry(hass: HomeAssistant, entry: ConfigEntry) -> None:
+    """Efface les secrets Netatmo avec l'entrée."""
+    await token_store(hass, entry.entry_id).async_remove()
+    await state_store(hass, entry.entry_id).async_remove()
+    async_clear_issues(hass, entry.entry_id)
 
 
 async def _async_reload_entry(hass: HomeAssistant, entry: ConfigEntry) -> None:

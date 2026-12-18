@@ -1,0 +1,234 @@
+"""Client minimal de l'API Netatmo, limité au chauffage.
+
+Pourquoi ne pas s'appuyer sur l'intégration Netatmo de Home Assistant : la gamme
+« Original » (Thermo Hub, Thermostat Original, Thermo Link) n'est renvoyée par
+l'API que si le jeton porte les autorisations ``read_ntg`` / ``write_ntg``, que
+l'intégration native ne demande pas. Elle n'accepte en outre qu'un seul compte.
+"""
+
+from __future__ import annotations
+
+import asyncio
+import logging
+import time
+from collections.abc import Awaitable, Callable
+from dataclasses import dataclass, field
+from typing import Any
+from urllib.parse import parse_qs, urlencode, urlsplit
+
+import aiohttp
+
+_LOGGER = logging.getLogger(__name__)
+
+BASE_URL = "https://api.netatmo.com"
+REDIRECT_URI = "http://localhost/"
+SCOPES = "read_thermostat write_thermostat read_ntg write_ntg"
+TIMEOUT = aiohttp.ClientTimeout(total=30)
+TOKEN_MARGIN = 300
+_TOKEN_ERRORS = (1, 2, 3)  # jeton absent, invalide, expiré
+
+
+class NetatmoError(Exception):
+    """Erreur passagère ou réponse inattendue de Netatmo."""
+
+
+class NetatmoAuthError(NetatmoError):
+    """Autorisation perdue : il faut reconnecter le compte."""
+
+
+@dataclass(slots=True)
+class NetatmoHome:
+    """Un domicile Netatmo et ses plannings de chauffe."""
+
+    id: str
+    name: str
+    schedules: dict[str, str] = field(default_factory=dict)
+    selected_id: str | None = None
+    mode: str | None = None
+    temperature: float | None = None
+    setpoint: float | None = None
+    boiler: bool | None = None
+
+    @property
+    def selected_name(self) -> str | None:
+        return self.schedules.get(self.selected_id or "")
+
+
+def authorize_url(client_id: str, state: str) -> str:
+    """Adresse à ouvrir pour autoriser l'application."""
+    return f"{BASE_URL}/oauth2/authorize?" + urlencode(
+        {
+            "client_id": client_id,
+            "redirect_uri": REDIRECT_URI,
+            "scope": SCOPES,
+            "state": state,
+        }
+    )
+
+
+def extract_code(value: str, state: str) -> str:
+    """Extrait le code d'une adresse de retour complète, ou le renvoie tel quel."""
+    value = value.strip()
+    if "code=" not in value:
+        if not value or any(c in value for c in "/?&= "):
+            raise ValueError("code introuvable")
+        return value
+    query = parse_qs(urlsplit(value).query or value.lstrip("?"))
+    if query.get("state", [state])[0] != state:
+        raise ValueError("cette adresse vient d'une autre demande")
+    if not query.get("code"):
+        raise ValueError("code introuvable")
+    return query["code"][0]
+
+
+def parse_homes(body: dict[str, Any]) -> dict[str, NetatmoHome]:
+    """Domiciles possédant au moins un planning de chauffe."""
+    homes: dict[str, NetatmoHome] = {}
+    for raw in body.get("homes") or []:
+        home = NetatmoHome(
+            id=str(raw.get("id")),
+            name=raw.get("name") or "Domicile",
+            mode=raw.get("therm_mode"),
+        )
+        for schedule in raw.get("schedules") or []:
+            if schedule.get("type", "therm") != "therm" or not schedule.get("id"):
+                continue
+            schedule_id = str(schedule["id"])
+            home.schedules[schedule_id] = schedule.get("name") or schedule_id
+            if schedule.get("selected"):
+                home.selected_id = schedule_id
+        if home.schedules:
+            homes[home.id] = home
+    return homes
+
+
+def apply_status(home: NetatmoHome, body: dict[str, Any]) -> None:
+    """Complète un domicile avec les mesures de ``/homestatus``."""
+    raw = body.get("home") or {}
+    for room in raw.get("rooms") or []:
+        if room.get("therm_measured_temperature") is not None:
+            home.temperature = room["therm_measured_temperature"]
+            home.setpoint = room.get("therm_setpoint_temperature")
+            break
+    states = [
+        module["boiler_status"]
+        for module in raw.get("modules") or []
+        if module.get("boiler_status") is not None
+    ]
+    if states:
+        home.boiler = any(states)
+
+
+class NetatmoClient:
+    """Appels à l'API Netatmo, avec renouvellement des jetons.
+
+    Netatmo remplace le jeton de rafraîchissement à chaque renouvellement :
+    ``save`` est donc appelé aussitôt, sans quoi un redémarrage perdrait l'accès.
+    """
+
+    def __init__(
+        self,
+        session: aiohttp.ClientSession,
+        tokens: dict[str, Any],
+        save: Callable[[dict[str, Any]], Awaitable[None]] | None = None,
+    ) -> None:
+        self._session = session
+        self.tokens = dict(tokens)
+        self._save = save
+        self._lock = asyncio.Lock()
+
+    async def async_exchange_code(self, code: str) -> None:
+        """Échange le code d'autorisation contre les jetons."""
+        await self._async_token(
+            {
+                "grant_type": "authorization_code",
+                "code": code,
+                "redirect_uri": REDIRECT_URI,
+                "scope": SCOPES,
+            }
+        )
+
+    async def _async_token(self, data: dict[str, str]) -> None:
+        payload = {
+            **data,
+            "client_id": self.tokens["client_id"],
+            "client_secret": self.tokens["client_secret"],
+        }
+        status, body = await self._async_send("/oauth2/token", payload)
+        if status in (400, 401, 403):
+            raise NetatmoAuthError(f"autorisation refusée ({body.get('error') or status})")
+        if status != 200 or not body.get("access_token") or not body.get("refresh_token"):
+            raise NetatmoError(f"jeton non obtenu (HTTP {status})")
+        self.tokens.update(
+            access_token=body["access_token"],
+            refresh_token=body["refresh_token"],
+            expires_at=time.time() + float(body.get("expires_in") or 10800),
+        )
+        if self._save is not None:
+            await self._save(dict(self.tokens))
+
+    async def _async_access_token(self, rejected: str | None = None) -> str:
+        async with self._lock:
+            token = self.tokens.get("access_token")
+            expired = time.time() > self.tokens.get("expires_at", 0) - TOKEN_MARGIN
+            if not token or expired or token == rejected:
+                if not self.tokens.get("refresh_token"):
+                    raise NetatmoAuthError("compte non connecté")
+                await self._async_token(
+                    {
+                        "grant_type": "refresh_token",
+                        "refresh_token": self.tokens["refresh_token"],
+                    }
+                )
+            return self.tokens["access_token"]
+
+    async def _async_send(
+        self, path: str, data: dict[str, str], token: str | None = None
+    ) -> tuple[int, dict[str, Any]]:
+        headers = {"Authorization": f"Bearer {token}"} if token else {}
+        try:
+            async with self._session.post(
+                BASE_URL + path, data=data, headers=headers, timeout=TIMEOUT
+            ) as response:
+                try:
+                    body = await response.json(content_type=None)
+                except ValueError:
+                    body = {}
+                return response.status, body if isinstance(body, dict) else {}
+        except (aiohttp.ClientError, TimeoutError) as err:
+            raise NetatmoError(f"Netatmo injoignable ({type(err).__name__})") from err
+
+    async def _async_call(self, path: str, **data: str) -> dict[str, Any]:
+        token = await self._async_access_token()
+        for attempt in range(2):
+            status, body = await self._async_send(path, data, token)
+            if status == 200 and body.get("status", "ok") == "ok" and not body.get("error"):
+                return body.get("body") or {}
+            error = body.get("error")
+            error = error if isinstance(error, dict) else {}
+            if status in (401, 403) and (status == 401 or error.get("code") in _TOKEN_ERRORS):
+                if attempt == 0:
+                    token = await self._async_access_token(rejected=token)
+                    continue
+                raise NetatmoAuthError("jeton refusé par Netatmo")
+            raise NetatmoError(
+                f"{path} : HTTP {status} {error.get('message') or ''}".strip()
+            )
+        raise NetatmoError(path)  # pragma: no cover
+
+    async def async_get_homes(self) -> dict[str, NetatmoHome]:
+        """Domiciles visibles et leurs plannings."""
+        return parse_homes(await self._async_call("/api/homesdata"))
+
+    async def async_update_status(self, home: NetatmoHome) -> None:
+        """Ajoute température, consigne et état de la chaudière."""
+        apply_status(home, await self._async_call("/api/homestatus", home_id=home.id))
+
+    async def async_switch_schedule(self, home: NetatmoHome, schedule_id: str) -> None:
+        """Active un planning, en sortant au besoin du mode absent ou hors-gel."""
+        if home.selected_id != schedule_id:
+            await self._async_call(
+                "/api/switchhomeschedule", home_id=home.id, schedule_id=schedule_id
+            )
+        if home.mode in ("away", "hg"):
+            await self._async_call("/api/setthermmode", home_id=home.id, mode="schedule")

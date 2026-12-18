@@ -34,7 +34,8 @@
           "schedule": "Cleaning scheduling",
           "property": "Per-property settings",
           "stay": "Stay cycle (heating, access)",
-          "laundry": "Linen (laundry service)"
+          "laundry": "Linen (laundry service)",
+          "netatmo": "Netatmo heating (schedules)"
         }
       },
       "general": {
@@ -158,7 +159,71 @@
           "laundry_bath_mats": "Bath mats per turnover",
           "laundry_signature": "Message signature"
         }
+      },
+      "netatmo": {
+        "title": "Netatmo heating",
+        "menu_options": {
+          "netatmo_home": "Choose schedules",
+          "netatmo_link": "Reconnect account",
+          "netatmo_unlink": "Disconnect Netatmo"
+        }
+      },
+      "netatmo_link": {
+        "title": "Connect Netatmo",
+        "description": "Create an app on [the Netatmo developer portal]({portal}), set `{redirect}` as its redirect URI, then copy its credentials here.",
+        "data": {
+          "client_id": "Client ID",
+          "client_secret": "Client secret"
+        }
+      },
+      "netatmo_code": {
+        "title": "Authorise access",
+        "description": "1. [Open this Netatmo page]({url}) and accept, using the account that manages the property.\n2. The browser then shows an error page: this is expected.\n3. Copy the full address of that page and paste it below straight away, as the code expires quickly.",
+        "data": {
+          "code": "Address of the error page (or the code alone)"
+        }
+      },
+      "netatmo_home": {
+        "title": "Home",
+        "description": "Only Netatmo homes with a heating schedule are listed.",
+        "data": {
+          "property_id": "Lodgify property",
+          "home_id": "Netatmo home"
+        }
+      },
+      "netatmo_plan": {
+        "title": "Schedules for {property}",
+        "description": "Schedules found in the Netatmo home “{home}”. The same schedule can be used more than once. On saving, the schedule matching the current situation is activated.",
+        "data": {
+          "enabled": "Automatic switching",
+          "winter_occupied": "Winter, occupied",
+          "winter_vacant": "Winter, vacant",
+          "summer_occupied": "Summer, occupied",
+          "summer_vacant": "Summer, vacant",
+          "summer_start": "Start of summer (DD/MM)",
+          "winter_start": "Start of winter (DD/MM)",
+          "arrival_time": "Switch time on arrival day",
+          "departure_time": "Switch time on departure day"
+        },
+        "data_description": {
+          "arrival_time": "Set a time earlier than check-in to preheat, especially with underfloor heating.",
+          "departure_time": "If another guest arrives the same day, the occupied schedule stays in place."
+        }
+      },
+      "netatmo_unlink": {
+        "title": "Disconnect Netatmo",
+        "description": "Tokens and schedule settings will be deleted. The active schedule in Netatmo does not change."
       }
+    },
+    "error": {
+      "netatmo_code": "Code rejected or expired. Open the link again and paste the new address; if it still fails, check the client ID and secret.",
+      "netatmo_unreachable": "Netatmo is not responding. Try again in a moment.",
+      "netatmo_no_schedule": "No heating schedule found on this Netatmo account.",
+      "invalid_date": "Date must use the DD/MM format, for example 15/05.",
+      "same_dates": "Summer and winter cannot start on the same day."
+    },
+    "abort": {
+      "netatmo_unreachable": "Cannot read the Netatmo schedules. Try again, or reconnect the account."
     }
   },
   "services": {
@@ -297,6 +362,14 @@
     "api_unreachable": {
       "title": "Lodgify unreachable",
       "description": "The last {failures} synchronisations with Lodgify failed (last error: {error}). Home Assistant data is no longer up to date: check the internet connection and the API key. This message clears itself after the next successful synchronisation."
+    },
+    "netatmo_auth": {
+      "title": "Netatmo: connection lost",
+      "description": "Netatmo is refusing access, so the heating schedule is no longer controlled. Open the Lodgify options, then “Netatmo heating” and “Reconnect account”."
+    },
+    "heating_plan_failed": {
+      "title": "{property}: heating schedule not applied",
+      "description": "Several switching attempts failed (last error: {error}). Check the active schedule in the Netatmo app. Attempts continue, and this message clears once the switch succeeds."
     }
   }
 }

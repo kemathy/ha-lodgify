@@ -11,13 +11,19 @@ from homeassistant.components.sensor import (
     SensorStateClass,
 )
 from homeassistant.config_entries import ConfigEntry
+from homeassistant.const import UnitOfTemperature
 from homeassistant.core import HomeAssistant
 from homeassistant.helpers.entity_platform import AddEntitiesCallback
 from homeassistant.util import dt as dt_util
 
 from .const import DOMAIN, PHASE_OCCUPIED, PHASE_PREPARATION
 from .coordinator import LodgifyCoordinator
-from .entity import LodgifyBaseEntity, LodgifyPropertyEntity, LodgifyStayListenerMixin
+from .entity import (
+    LodgifyBaseEntity,
+    LodgifyNetatmoEntity,
+    LodgifyPropertyEntity,
+    LodgifyStayListenerMixin,
+)
 from .models import Booking, Cleaning
 
 
@@ -49,6 +55,11 @@ async def async_setup_entry(
                 LodgifyAccessCodeSensor(coordinator, property_id),
             ]
         )
+    if coordinator.netatmo is not None:
+        for property_id in coordinator.netatmo.rules:
+            if property_id in coordinator.data.properties:
+                entities.append(LodgifyTemperatureSensor(coordinator, property_id))
+                entities.append(LodgifySetpointSensor(coordinator, property_id))
     async_add_entities(entities)
 
 
@@ -434,3 +445,34 @@ class LodgifyLaundryDueSensor(LodgifyBaseEntity, SensorEntity):
                 1 for r in upcoming if self.coordinator.laundry_status(r)["notified"]
             ),
         }
+
+
+class LodgifyTemperatureSensor(LodgifyNetatmoEntity, SensorEntity):
+    """Température mesurée par le thermostat Netatmo."""
+
+    _attr_device_class = SensorDeviceClass.TEMPERATURE
+    _attr_state_class = SensorStateClass.MEASUREMENT
+    _attr_native_unit_of_measurement = UnitOfTemperature.CELSIUS
+
+    def __init__(self, coordinator: LodgifyCoordinator, property_id: str) -> None:
+        super().__init__(coordinator, property_id, "temperature")
+        self._attr_name = "Température"
+
+    @property
+    def native_value(self) -> float | None:
+        return self.home.temperature if self.home else None
+
+
+class LodgifySetpointSensor(LodgifyNetatmoEntity, SensorEntity):
+    """Consigne en cours du thermostat Netatmo."""
+
+    _attr_device_class = SensorDeviceClass.TEMPERATURE
+    _attr_native_unit_of_measurement = UnitOfTemperature.CELSIUS
+
+    def __init__(self, coordinator: LodgifyCoordinator, property_id: str) -> None:
+        super().__init__(coordinator, property_id, "setpoint")
+        self._attr_name = "Consigne de chauffe"
+
+    @property
+    def native_value(self) -> float | None:
+        return self.home.setpoint if self.home else None
