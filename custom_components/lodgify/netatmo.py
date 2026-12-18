@@ -48,6 +48,15 @@ class NetatmoHome:
     temperature: float | None = None
     setpoint: float | None = None
     boiler: bool | None = None
+    room_id: str | None = None
+    setpoint_mode: str | None = None
+    setpoint_end: int | None = None
+    default_minutes: int = 180
+
+    @property
+    def manual(self) -> bool:
+        """Une consigne manuelle est-elle en cours ?"""
+        return self.setpoint_mode in ("manual", "max")
 
     @property
     def selected_name(self) -> str | None:
@@ -90,6 +99,9 @@ def parse_homes(body: dict[str, Any]) -> dict[str, NetatmoHome]:
             name=raw.get("name") or "Domicile",
             mode=raw.get("therm_mode"),
         )
+        # Durée des consignes manuelles réglée dans l'app Netatmo, en minutes.
+        if raw.get("therm_setpoint_default_duration"):
+            home.default_minutes = int(raw["therm_setpoint_default_duration"])
         for schedule in raw.get("schedules") or []:
             if schedule.get("type", "therm") != "therm" or not schedule.get("id"):
                 continue
@@ -109,6 +121,9 @@ def apply_status(home: NetatmoHome, body: dict[str, Any]) -> None:
         if room.get("therm_measured_temperature") is not None:
             home.temperature = room["therm_measured_temperature"]
             home.setpoint = room.get("therm_setpoint_temperature")
+            home.room_id = str(room["id"]) if room.get("id") else None
+            home.setpoint_mode = room.get("therm_setpoint_mode")
+            home.setpoint_end = room.get("therm_setpoint_end_time") or None
             break
     states = [
         module["boiler_status"]
@@ -232,3 +247,31 @@ class NetatmoClient:
             )
         if home.mode in ("away", "hg"):
             await self._async_call("/api/setthermmode", home_id=home.id, mode="schedule")
+
+    async def async_set_setpoint(
+        self, home: NetatmoHome, temperature: float, end: int
+    ) -> None:
+        """Consigne manuelle jusqu'à ``end`` ; Netatmo revient seul au planning."""
+        await self._async_call(
+            "/api/setroomthermpoint",
+            home_id=home.id,
+            room_id=self._room(home),
+            mode="manual",
+            temp=str(temperature),
+            endtime=str(end),
+        )
+
+    async def async_clear_setpoint(self, home: NetatmoHome) -> None:
+        """Annule la consigne manuelle et reprend le planning."""
+        await self._async_call(
+            "/api/setroomthermpoint",
+            home_id=home.id,
+            room_id=self._room(home),
+            mode="home",
+        )
+
+    @staticmethod
+    def _room(home: NetatmoHome) -> str:
+        if home.room_id is None:
+            raise NetatmoError("aucune pièce avec thermostat trouvée")
+        return home.room_id

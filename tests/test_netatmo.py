@@ -54,12 +54,15 @@ class FakeNetatmo:
         self.ignore_switch = False
         self.schedules = {"ho": "Hiver occupé", "hv": "Hiver vide", "eo": "Été occupé", "ev": "Été vide"}
         self.calls: list[str] = []
+        self.room = {"therm_setpoint_mode": "home", "therm_setpoint_temperature": 20}
+        self.setpoints: list[dict] = []
         for path in (
             "/oauth2/token",
             "/api/homesdata",
             "/api/homestatus",
             "/api/switchhomeschedule",
             "/api/setthermmode",
+            "/api/setroomthermpoint",
         ):
             mocker.post(BASE_URL + path, side_effect=self.handle)
 
@@ -95,6 +98,7 @@ class FakeNetatmo:
                                 "id": "h1",
                                 "name": "Chez nous",
                                 "therm_mode": self.mode,
+                                "therm_setpoint_default_duration": 120,
                                 "schedules": [
                                     {
                                         "id": sid,
@@ -118,8 +122,9 @@ class FakeNetatmo:
                         "home": {
                             "rooms": [
                                 {
+                                    "id": "salon",
                                     "therm_measured_temperature": 19.4,
-                                    "therm_setpoint_temperature": 20,
+                                    **self.room,
                                 }
                             ],
                             "modules": [{"type": "NTDC", "boiler_status": True}],
@@ -127,7 +132,14 @@ class FakeNetatmo:
                     },
                 }
             )
-        if path == "/api/setthermmode":
+        if path == "/api/setroomthermpoint":
+            self.setpoints.append(dict(data))
+            self.room = {
+                "therm_setpoint_mode": data["mode"],
+                "therm_setpoint_temperature": float(data.get("temp", 20)),
+                "therm_setpoint_end_time": int(data.get("endtime", 0)),
+            }
+        elif path == "/api/setthermmode":
             self.mode = data["mode"]
         elif not self.ignore_switch:
             self.selected = data["schedule_id"]
@@ -394,3 +406,76 @@ def test_extraction_du_code() -> None:
     for bad in ("", "http://localhost/?error=access_denied", "http://localhost/?state=z&code=a"):
         with pytest.raises(ValueError):
             extract_code(bad, "s")
+
+
+THERMOSTAT = "climate.gite_du_lac_thermostat"
+HOURS = "number.gite_du_lac_duree_de_la_consigne_manuelle"
+
+
+async def _set(hass, temperature) -> None:
+    await hass.services.async_call(
+        "climate",
+        "set_temperature",
+        {"entity_id": THERMOSTAT, "temperature": temperature},
+        blocking=True,
+    )
+
+
+async def test_consigne_manuelle(hass, hass_storage, server, freezer) -> None:
+    freezer.move_to("2026-12-18T09:00:00+01:00")
+    entry = await _setup(hass, hass_storage)
+    start = int(dt_util.utcnow().timestamp())
+    state = hass.states.get(THERMOSTAT)
+    assert (state.state, state.attributes["temperature"]) == ("auto", 20)
+    assert state.attributes["hvac_action"] == "heating"
+
+    # Durée par défaut : celle de l'app Netatmo (2 h ici)
+    await _set(hass, 21.5)
+    assert server.setpoints[-1] == {
+        "home_id": "h1",
+        "room_id": "salon",
+        "mode": "manual",
+        "temp": "21.5",
+        "endtime": str(start + 2 * 3600),
+    }
+    state = hass.states.get(THERMOSTAT)
+    assert (state.state, state.attributes["temperature"]) == ("heat", 21.5)
+    assert dt_util.parse_datetime(state.attributes["manual_until"]).timestamp() == start + 7200
+
+    # Durée choisie dans HA
+    await hass.services.async_call(
+        "number", "set_value", {"entity_id": HOURS, "value": 5}, blocking=True
+    )
+    await _set(hass, 22)
+    assert server.setpoints[-1]["endtime"] == str(start + 5 * 3600)
+    assert hass.data[DOMAIN][entry.entry_id].netatmo.hours_for("10") == 5
+
+    # Fin gérée par Netatmo : HA constate, sans rien envoyer
+    sent = len(server.setpoints)
+    server.room = {"therm_setpoint_mode": "home", "therm_setpoint_temperature": 20}
+    await _go(hass, freezer, "2026-12-18T14:06:00")
+    state = hass.states.get(THERMOSTAT)
+    assert (state.state, state.attributes["manual_until"]) == ("auto", None)
+    assert len(server.setpoints) == sent
+
+
+async def test_retour_anticipe(hass, hass_storage, server, freezer) -> None:
+    freezer.move_to("2026-12-18T09:00:00+01:00")
+    await _setup(hass, hass_storage)
+    await _set(hass, 22)
+    await hass.services.async_call(
+        "climate", "set_hvac_mode", {"entity_id": THERMOSTAT, "hvac_mode": "auto"}, blocking=True
+    )
+    assert server.setpoints[-1] == {"home_id": "h1", "room_id": "salon", "mode": "home"}
+    assert hass.states.get(THERMOSTAT).state == "auto"
+
+
+async def test_consigne_refusee(hass, hass_storage, server, freezer) -> None:
+    from homeassistant.exceptions import HomeAssistantError
+
+    freezer.move_to("2026-12-18T09:00:00+01:00")
+    await _setup(hass, hass_storage)
+    server.down = True
+    with pytest.raises(HomeAssistantError):
+        await _set(hass, 22)
+    assert hass.states.get(THERMOSTAT).attributes["temperature"] == 20

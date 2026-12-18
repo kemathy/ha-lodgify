@@ -68,6 +68,22 @@ Un planning choisi dans l'app Netatmo, ou avec le `select` de Home Assistant, es
 respecté jusqu'au prochain changement de situation. L'intégration ne revient pas
 dessus entre-temps.
 
+## Consigne manuelle
+
+Régler la température du `climate` crée une consigne manuelle **temporaire**,
+comme dans l'app Netatmo. Sa durée vient de l'app (3 h en général) ; le `number`
+« Durée de la consigne manuelle » permet d'en choisir une autre, de 30 minutes à
+24 h. Un changement de durée vaut pour la prochaine consigne.
+
+L'heure de fin est envoyée à Netatmo, qui fait lui-même le retour au planning :
+Home Assistant peut être arrêté entre-temps. Pour revenir plus tôt, repasse le
+thermostat en **Auto**.
+
+| Mode | Sens |
+|---|---|
+| Auto | Suit le planning Netatmo |
+| Chauffage | Consigne manuelle en cours, fin dans l'attribut `manual_until` |
+
 ## En cas de panne
 
 Une bascule n'est validée qu'après relecture du planning actif. Sinon, elle est
@@ -94,6 +110,8 @@ redémarrage. Tant qu'il est arrêté, Netatmo garde le dernier planning.
 | Entité | Rôle |
 |---|---|
 | `select.<logement>_planning_de_chauffe` | Planning actif, modifiable. Attributs : `season`, `occupied`, `planned_schedule`, `automatic`, `pending`, `mode` |
+| `climate.<logement>_thermostat` | Température, consigne manuelle. Attribut : `manual_until` |
+| `number.<logement>_duree_de_la_consigne_manuelle` | Durée des consignes manuelles, en heures |
 | `sensor.<logement>_temperature` | Température mesurée |
 | `sensor.<logement>_consigne_de_chauffe` | Consigne en cours |
 | `binary_sensor.<logement>_chaudiere` | Chaudière sollicitée |
