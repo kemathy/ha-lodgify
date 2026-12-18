@@ -3,6 +3,20 @@
 Format inspiré de [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/).
 Versionnage [SemVer](https://semver.org/lang/fr/).
 
+## [1.4.0] — 2026-12-18
+
+### Ajouté
+
+- **Planning de chauffe Netatmo** : bascule automatique selon la saison (hiver /
+  été) et la présence de voyageurs, avec domiciles et plannings découverts
+  automatiquement. En cas d'arrivée le jour d'un départ, le planning « occupé »
+  reste en place. Compatible avec la gamme Original (Thermo Hub), absente de
+  l'intégration Netatmo native. Voir [Chauffage Netatmo](docs/netatmo.md).
+- Entités par logement : planning (`select`), température, consigne, chaudière ;
+  entité globale de connexion à Netatmo.
+- Évènements `lodgify_heating_plan_changed` et `lodgify_heating_plan_failed`,
+  et alertes dans **Réparations**.
+
 ## [1.3.0] — 2026-11-30
 
 ### Ajouté

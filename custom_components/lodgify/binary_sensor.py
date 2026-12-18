@@ -15,7 +15,12 @@ from homeassistant.util import dt as dt_util
 
 from .const import DOMAIN, PHASE_PREPARATION
 from .coordinator import LodgifyCoordinator
-from .entity import LodgifyBaseEntity, LodgifyPropertyEntity, LodgifyStayListenerMixin
+from .entity import (
+    LodgifyBaseEntity,
+    LodgifyNetatmoEntity,
+    LodgifyPropertyEntity,
+    LodgifyStayListenerMixin,
+)
 
 
 async def async_setup_entry(
@@ -28,6 +33,13 @@ async def async_setup_entry(
         entities.append(LodgifyOccupiedSensor(coordinator, property_id))
         entities.append(LodgifyCleaningTodaySensor(coordinator, property_id))
         entities.append(LodgifyPreparationSensor(coordinator, property_id))
+    if coordinator.netatmo is not None:
+        entities.append(LodgifyNetatmoSensor(coordinator))
+        entities += [
+            LodgifyBoilerSensor(coordinator, property_id)
+            for property_id in coordinator.netatmo.rules
+            if property_id in coordinator.data.properties
+        ]
     async_add_entities(entities)
 
 
@@ -137,3 +149,41 @@ class LodgifyApiSensor(LodgifyBaseEntity, BinarySensorEntity):
             "consecutive_failures": coordinator.consecutive_failures,
             "last_error": coordinator.last_error,
         }
+
+
+class LodgifyBoilerSensor(LodgifyNetatmoEntity, BinarySensorEntity):
+    """La chaudière est-elle sollicitée par le thermostat ?"""
+
+    _attr_device_class = BinarySensorDeviceClass.HEAT
+
+    def __init__(self, coordinator: LodgifyCoordinator, property_id: str) -> None:
+        super().__init__(coordinator, property_id, "boiler")
+        self._attr_name = "Chaudière"
+
+    @property
+    def is_on(self) -> bool | None:
+        return self.home.boiler if self.home else None
+
+
+class LodgifyNetatmoSensor(LodgifyBaseEntity, BinarySensorEntity):
+    """Connexion à Netatmo : toujours disponible, pour pouvoir alerter."""
+
+    _attr_device_class = BinarySensorDeviceClass.CONNECTIVITY
+
+    def __init__(self, coordinator: LodgifyCoordinator) -> None:
+        super().__init__(coordinator, "netatmo")
+        self._attr_name = "Connexion Netatmo"
+
+    @property
+    def available(self) -> bool:
+        return True
+
+    @property
+    def is_on(self) -> bool:
+        return bool(self.coordinator.netatmo.last_update_success)
+
+    async def async_added_to_hass(self) -> None:
+        await super().async_added_to_hass()
+        self.async_on_remove(
+            self.coordinator.netatmo.async_add_listener(self.async_write_ha_state)
+        )

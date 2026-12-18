@@ -118,6 +118,29 @@ STATUS_DECLINED: Final = "declined"
 
 ACTIVE_STATUSES: Final = (STATUS_BOOKED,)
 
+# --- Planning de chauffe Netatmo --------------------------------------------
+CONF_NETATMO_RULES: Final = "netatmo_rules"
+CONF_NETATMO_LINKED_AT: Final = "netatmo_linked_at"
+CONF_CLIENT_ID: Final = "client_id"
+CONF_CLIENT_SECRET: Final = "client_secret"
+CONF_NETATMO_CODE: Final = "code"
+CONF_HOME_ID: Final = "home_id"
+CONF_PLAN_ENABLED: Final = "enabled"
+CONF_WINTER_OCCUPIED: Final = "winter_occupied"
+CONF_WINTER_VACANT: Final = "winter_vacant"
+CONF_SUMMER_OCCUPIED: Final = "summer_occupied"
+CONF_SUMMER_VACANT: Final = "summer_vacant"
+CONF_SUMMER_START: Final = "summer_start"
+CONF_WINTER_START: Final = "winter_start"
+CONF_ARRIVAL_TIME: Final = "arrival_time"
+CONF_DEPARTURE_TIME: Final = "departure_time"
+DEFAULT_SUMMER_START: Final = "15/05"
+DEFAULT_WINTER_START: Final = "01/10"
+NETATMO_UPDATE_MINUTES: Final = 5
+NETATMO_FAILURES_BEFORE_ISSUE: Final = 3
+ISSUE_NETATMO_AUTH: Final = "netatmo_auth"
+ISSUE_HEATING_PLAN_FAILED: Final = "heating_plan_failed"
+
 # --- Évènements déclenchés sur le bus Home Assistant ------------------------
 EVENT_BOOKING_NEW: Final = "lodgify_booking_new"
 EVENT_BOOKING_CHANGED: Final = "lodgify_booking_changed"
@@ -127,6 +150,8 @@ EVENT_CLEANING_REMOVED: Final = "lodgify_cleaning_removed"
 EVENT_STAY_PHASE_CHANGED: Final = "lodgify_stay_phase_changed"
 EVENT_ACCESS_CODE_NEEDED: Final = "lodgify_access_code_needed"
 EVENT_LAUNDRY_CHANGED: Final = "lodgify_laundry_changed"
+EVENT_HEATING_PLAN_CHANGED: Final = "lodgify_heating_plan_changed"
+EVENT_HEATING_PLAN_FAILED: Final = "lodgify_heating_plan_failed"
 
 # --- Services --------------------------------------------------------------
 SERVICE_REFRESH: Final = "refresh"

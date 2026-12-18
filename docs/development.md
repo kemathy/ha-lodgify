@@ -48,6 +48,8 @@ simulée par `unittest.mock.patch` sur `LodgifyClient`.
 |---|---|
 | `tests/test_scheduling.py` | Moteur de planification, Python pur, sans Home Assistant |
 | `tests/test_stay.py` | Cycle de séjour et préchauffage, Python pur |
+| `tests/test_heating_plan.py` | Choix du planning de chauffe, Python pur |
+| `tests/test_netatmo.py` | Chauffage Netatmo face à un faux serveur |
 | `tests/test_lodgify.py` | Intégration complète dans une instance HA : entités, services, todo, calendrier, déchargement |
 | `tests/test_config_flow.py` | Flux de configuration et d'options |
 | `tests/conftest.py` | Active le chargement des `custom_components` |
