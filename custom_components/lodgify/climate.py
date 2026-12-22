@@ -17,7 +17,7 @@ from homeassistant.exceptions import HomeAssistantError
 from homeassistant.helpers.entity_platform import AddEntitiesCallback
 from homeassistant.util import dt as dt_util
 
-from .const import DOMAIN
+from .const import DOMAIN, NETATMO_MAX_SETPOINT
 from .coordinator import LodgifyCoordinator
 from .entity import LodgifyNetatmoEntity
 from .netatmo import NetatmoError
@@ -46,7 +46,6 @@ class LodgifyThermostat(LodgifyNetatmoEntity, ClimateEntity):
     _attr_hvac_modes = [HVACMode.AUTO, HVACMode.HEAT]  # noqa: RUF012
     _attr_supported_features = ClimateEntityFeature.TARGET_TEMPERATURE
     _attr_min_temp = 7
-    _attr_max_temp = 25
     _attr_target_temperature_step = PRECISION_HALVES
 
     def __init__(self, coordinator: LodgifyCoordinator, property_id: str) -> None:
@@ -60,6 +59,12 @@ class LodgifyThermostat(LodgifyNetatmoEntity, ClimateEntity):
     @property
     def target_temperature(self) -> float | None:
         return self.home.setpoint if self.home else None
+
+    @property
+    def max_temp(self) -> float:
+        """25 °C, ou le plafond des consignes manuelles s'il est réglé."""
+        cap = self.netatmo.cap_for(self._property_id)
+        return cap if cap < NETATMO_MAX_SETPOINT else 25
 
     @property
     def hvac_mode(self) -> HVACMode | None:

@@ -6,6 +6,8 @@ Règles de conduite :
   planning choisi). Un changement fait à la main dans l'app Netatmo est donc
   respecté jusqu'à la prochaine arrivée ou au prochain départ ;
 * une bascule n'est acquise qu'après **relecture** du planning actif ;
+* une consigne manuelle au-dessus du plafond est ramenée au plafond, sans
+  changer son heure de fin. Les plannings ne sont jamais plafonnés ;
 * une panne Netatmo ne bloque jamais le reste de l'intégration.
 """
 
@@ -28,9 +30,11 @@ from .const import (
     DOMAIN,
     EVENT_HEATING_PLAN_CHANGED,
     EVENT_HEATING_PLAN_FAILED,
+    EVENT_SETPOINT_CAPPED,
     ISSUE_HEATING_PLAN_FAILED,
     ISSUE_NETATMO_AUTH,
     NETATMO_FAILURES_BEFORE_ISSUE,
+    NETATMO_MAX_SETPOINT,
     NETATMO_UPDATE_MINUTES,
     STATUS_BOOKED,
     STORAGE_VERSION,
@@ -102,6 +106,8 @@ class NetatmoCoordinator(DataUpdateCoordinator[dict[str, NetatmoHome]]):
         self.failures: dict[str, int] = {}
         # Durée choisie dans HA, en heures ; sinon celle réglée dans l'app Netatmo.
         self.manual_hours: dict[str, float] = {}
+        # Plafond des consignes manuelles, en °C ; absent = aucun plafond.
+        self.max_manual: dict[str, float] = {}
         self._api_lock = asyncio.Lock()
         super().__init__(
             hass,
@@ -184,7 +190,44 @@ class NetatmoCoordinator(DataUpdateCoordinator[dict[str, NetatmoHome]]):
                     await self.client.async_update_status(homes[home_id])
                 except NetatmoError as err:  # mesures secondaires : on continue
                     _LOGGER.debug("Mesures Netatmo indisponibles : %s", err)
+            await self._async_cap(homes)
             return homes
+
+    async def _async_cap(self, homes: dict[str, NetatmoHome]) -> None:
+        """Ramène au plafond les consignes manuelles trop hautes.
+
+        Un échec n'est pas bloquant : nouvel essai à la prochaine lecture.
+        """
+        for property_id, rules in self.rules.items():
+            home = homes.get(rules.home_id)
+            cap = self.cap_for(property_id)
+            if home is None or not home.manual or cap >= NETATMO_MAX_SETPOINT:
+                continue
+            # Mode « max » : chauffe forcée, quelle que soit la consigne affichée.
+            requested = home.setpoint
+            if home.setpoint_mode != "max" and (requested is None or requested <= cap):
+                continue
+            now = dt_util.utcnow().timestamp()
+            end = home.setpoint_end
+            if not end or end <= now:
+                end = int(now + self.hours_for(property_id, home) * 3600)
+            name = self._property_name(property_id)
+            try:
+                await self.client.async_set_setpoint(home, cap, end)
+            except NetatmoError as err:
+                _LOGGER.warning("%s : plafond de consigne non appliqué : %s", name, err)
+                continue
+            home.setpoint, home.setpoint_mode, home.setpoint_end = cap, "manual", end
+            _LOGGER.info("%s : consigne manuelle %s → %s °C", name, requested, cap)
+            self.hass.bus.async_fire(
+                EVENT_SETPOINT_CAPPED,
+                {
+                    "property_id": property_id,
+                    "property_name": name,
+                    "requested": requested,
+                    "applied": cap,
+                },
+            )
 
     async def _async_apply(
         self, pending: dict[str, HeatingTarget], homes: dict[str, NetatmoHome]
@@ -257,9 +300,13 @@ class NetatmoCoordinator(DataUpdateCoordinator[dict[str, NetatmoHome]]):
             await self.client.async_switch_schedule(home, schedule_id)
         await self.async_refresh()
 
-    def hours_for(self, property_id: str) -> float:
+    def cap_for(self, property_id: str) -> float:
+        """Plafond des consignes manuelles, en °C."""
+        return self.max_manual.get(property_id, NETATMO_MAX_SETPOINT)
+
+    def hours_for(self, property_id: str, home: NetatmoHome | None = None) -> float:
         """Durée d'une consigne manuelle, en heures."""
-        home = self.home_for(property_id)
+        home = home or self.home_for(property_id)
         default = home.default_minutes / 60 if home else 3
         return self.manual_hours.get(property_id, default)
 
@@ -279,6 +326,7 @@ class NetatmoCoordinator(DataUpdateCoordinator[dict[str, NetatmoHome]]):
                 await self.client.async_clear_setpoint(home)
                 home.setpoint_mode, home.setpoint_end = "home", None
             else:
+                temperature = min(temperature, self.cap_for(property_id))
                 end = int(dt_util.utcnow().timestamp() + self.hours_for(property_id) * 3600)
                 await self.client.async_set_setpoint(home, temperature, end)
                 home.setpoint, home.setpoint_mode = temperature, "manual"

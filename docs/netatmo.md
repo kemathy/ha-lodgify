@@ -84,6 +84,19 @@ thermostat en **Auto**.
 | Auto | Suit le planning Netatmo |
 | Chauffage | Consigne manuelle en cours, fin dans l'attribut `manual_until` |
 
+### Plafond
+
+Le thermostat accepte jusqu'à 30 °C. Le `number` « Plafond de la consigne
+manuelle » fixe une limite plus basse, de 15 à 30 °C. **À 30 °C, sa valeur par
+défaut, il n'y a pas de plafond.**
+
+- Une consigne plus haute est ramenée au plafond à la lecture suivante, soit
+  5 minutes environ. Son heure de fin ne change pas.
+- La limite vaut pour **tout le monde** : thermostat, app Netatmo et Home
+  Assistant.
+- Les **plannings** ne sont pas plafonnés.
+- Si Home Assistant est arrêté, rien n'est corrigé avant son retour.
+
 ## En cas de panne
 
 Une bascule n'est validée qu'après relecture du planning actif. Sinon, elle est
@@ -112,6 +125,7 @@ redémarrage. Tant qu'il est arrêté, Netatmo garde le dernier planning.
 | `select.<logement>_planning_de_chauffe` | Planning actif, modifiable. Attributs : `season`, `occupied`, `planned_schedule`, `automatic`, `pending`, `mode` |
 | `climate.<logement>_thermostat` | Température, consigne manuelle. Attribut : `manual_until` |
 | `number.<logement>_duree_de_la_consigne_manuelle` | Durée des consignes manuelles, en heures |
+| `number.<logement>_plafond_de_la_consigne_manuelle` | Plafond des consignes manuelles, en °C (30 = aucun) |
 | `sensor.<logement>_temperature` | Température mesurée |
 | `sensor.<logement>_consigne_de_chauffe` | Consigne en cours |
 | `binary_sensor.<logement>_chaudiere` | Chaudière sollicitée |
@@ -121,6 +135,7 @@ redémarrage. Tant qu'il est arrêté, Netatmo garde le dernier planning.
 |---|---|
 | `lodgify_heating_plan_changed` | `property_id`, `property_name`, `season`, `occupied`, `schedule`, `previous_schedule` |
 | `lodgify_heating_plan_failed` | `property_id`, `property_name`, `season`, `occupied`, `error` |
+| `lodgify_setpoint_capped` | `property_id`, `property_name`, `requested`, `applied` |
 
 ## Secrets
 
