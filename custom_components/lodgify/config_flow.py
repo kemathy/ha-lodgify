@@ -147,6 +147,7 @@ NETATMO_ENTITY_KEYS = (
     "boiler",
     "thermostat",
     "manual_hours",
+    "max_manual_temperature",
 )
 
 WEEKDAY_LABELS = {

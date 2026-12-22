@@ -3,6 +3,16 @@
 Format inspiré de [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/).
 Versionnage [SemVer](https://semver.org/lang/fr/).
 
+## [1.6.0] — 2026-12-22
+
+### Ajouté
+
+- `number` « Plafond de la consigne manuelle » : une consigne réglée plus haut,
+  sur le thermostat ou dans l'app Netatmo, est ramenée au plafond à la lecture
+  suivante (5 minutes environ), sans changer son heure de fin. Désactivé par
+  défaut (30 °C). Les plannings ne sont pas concernés.
+- Évènement `lodgify_setpoint_capped`.
+
 ## [1.5.0] — 2026-12-18
 
 ### Ajouté

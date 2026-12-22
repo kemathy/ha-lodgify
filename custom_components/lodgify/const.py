@@ -138,6 +138,7 @@ DEFAULT_SUMMER_START: Final = "15/05"
 DEFAULT_WINTER_START: Final = "01/10"
 NETATMO_UPDATE_MINUTES: Final = 5
 NETATMO_FAILURES_BEFORE_ISSUE: Final = 3
+NETATMO_MAX_SETPOINT: Final = 30.0  # maximum du thermostat : aucun plafond
 ISSUE_NETATMO_AUTH: Final = "netatmo_auth"
 ISSUE_HEATING_PLAN_FAILED: Final = "heating_plan_failed"
 
@@ -152,6 +153,7 @@ EVENT_ACCESS_CODE_NEEDED: Final = "lodgify_access_code_needed"
 EVENT_LAUNDRY_CHANGED: Final = "lodgify_laundry_changed"
 EVENT_HEATING_PLAN_CHANGED: Final = "lodgify_heating_plan_changed"
 EVENT_HEATING_PLAN_FAILED: Final = "lodgify_heating_plan_failed"
+EVENT_SETPOINT_CAPPED: Final = "lodgify_setpoint_capped"
 
 # --- Services --------------------------------------------------------------
 SERVICE_REFRESH: Final = "refresh"

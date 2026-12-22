@@ -479,3 +479,103 @@ async def test_consigne_refusee(hass, hass_storage, server, freezer) -> None:
     with pytest.raises(HomeAssistantError):
         await _set(hass, 22)
     assert hass.states.get(THERMOSTAT).attributes["temperature"] == 20
+
+
+CAP = "number.gite_du_lac_plafond_de_la_consigne_manuelle"
+
+
+async def _cap(hass, value) -> None:
+    await hass.services.async_call(
+        "number", "set_value", {"entity_id": CAP, "value": value}, blocking=True
+    )
+
+
+def _manual(temperature, end=None, mode="manual") -> dict:
+    return {
+        "therm_setpoint_mode": mode,
+        "therm_setpoint_temperature": temperature,
+        "therm_setpoint_end_time": end,
+    }
+
+
+async def test_plafond(hass, hass_storage, server, freezer) -> None:
+    freezer.move_to("2026-12-18T09:00:00+01:00")
+    events = async_capture_events(hass, "lodgify_setpoint_capped")
+    await _setup(hass, hass_storage)
+    end = int(dt_util.utcnow().timestamp()) + 7200
+
+    # Par défaut : aucun plafond
+    assert hass.states.get(CAP).state == "30.0"
+    assert hass.states.get(THERMOSTAT).attributes["max_temp"] == 25
+    server.room = _manual(28, end)
+    await _go(hass, freezer, "2026-12-18T09:06:00")
+    assert server.setpoints == []
+
+    # Réglage du plafond : la consigne en cours est corrigée, même heure de fin
+    await _cap(hass, 22)
+    assert server.setpoints[-1]["temp"] == "22.0"
+    assert server.setpoints[-1]["endtime"] == str(end)
+    assert events[-1].data["requested"] == 28 and events[-1].data["applied"] == 22
+    state = hass.states.get(THERMOSTAT)
+    assert (state.attributes["temperature"], state.attributes["max_temp"]) == (22, 22)
+
+    # Au plafond ou en dessous : rien à envoyer
+    await _go(hass, freezer, "2026-12-18T09:12:00")
+    assert len(server.setpoints) == 1
+
+    # Le voyageur remonte la consigne
+    server.room = _manual(26, end)
+    await _go(hass, freezer, "2026-12-18T09:18:00")
+    assert server.room["therm_setpoint_temperature"] == 22
+    assert len(server.setpoints) == len(events) == 2
+
+
+async def test_plafond_ignore_le_planning(hass, hass_storage, server, freezer) -> None:
+    freezer.move_to("2026-12-18T09:00:00+01:00")
+    await _setup(hass, hass_storage)
+    server.room = {"therm_setpoint_mode": "home", "therm_setpoint_temperature": 23}
+    await _cap(hass, 20)
+    assert server.setpoints == []
+    # Passage en manuel depuis un planning plus chaud : plafonné aussi
+    await hass.services.async_call(
+        "climate", "set_hvac_mode", {"entity_id": THERMOSTAT, "hvac_mode": "heat"}, blocking=True
+    )
+    assert server.setpoints[-1]["temp"] == "20.0"
+
+
+async def test_plafond_mode_max_sans_fin(hass, hass_storage, server, freezer) -> None:
+    freezer.move_to("2026-12-18T09:00:00+01:00")
+    await _setup(hass, hass_storage)
+    server.room = _manual(None, mode="max")
+    await _cap(hass, 22)
+    assert server.setpoints[-1]["mode"] == "manual"
+    assert server.setpoints[-1]["endtime"] == str(int(dt_util.utcnow().timestamp()) + 7200)
+
+
+async def test_plafond_nouvel_essai(hass, hass_storage, server, freezer) -> None:
+    """Correction refusée : le reste fonctionne et l'essai suivant réussit."""
+    from custom_components.lodgify.netatmo import NetatmoError
+
+    freezer.move_to("2026-12-18T09:00:00+01:00")
+    entry = await _setup(hass, hass_storage)
+    server.room = _manual(27, int(dt_util.utcnow().timestamp()) + 7200)
+    client = hass.data[DOMAIN][entry.entry_id].netatmo.client
+    with patch.object(client, "async_set_setpoint", AsyncMock(side_effect=NetatmoError("x"))):
+        await _cap(hass, 22)
+    assert hass.states.get(THERMOSTAT).attributes["temperature"] == 27
+    await _go(hass, freezer, "2026-12-18T09:06:00")
+    assert hass.states.get(THERMOSTAT).attributes["temperature"] == 22
+
+
+async def test_plafond_conserve_au_redemarrage(hass, hass_storage, server, freezer) -> None:
+    freezer.move_to("2026-12-18T09:00:00+01:00")
+    entry = await _setup(hass, hass_storage)
+    await _cap(hass, 21.5)
+    # Même si Netatmo est en panne au moment de l'arrêt
+    server.down = True
+    await _go(hass, freezer, "2026-12-18T09:06:00")
+    assert hass.states.get(CAP).state == "unavailable"
+    server.down = False
+    assert await hass.config_entries.async_reload(entry.entry_id)
+    await hass.async_block_till_done()
+    assert hass.states.get(CAP).state == "21.5"
