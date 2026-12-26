@@ -56,6 +56,7 @@ class FakeNetatmo:
         self.calls: list[str] = []
         self.room = {"therm_setpoint_mode": "home", "therm_setpoint_temperature": 20}
         self.setpoints: list[dict] = []
+        self.legacy = False  # ancien Thermostat Intelligent (setroomthermpoint)
         for path in (
             "/oauth2/token",
             "/api/homesdata",
@@ -63,6 +64,7 @@ class FakeNetatmo:
             "/api/switchhomeschedule",
             "/api/setthermmode",
             "/api/setroomthermpoint",
+            "/api/setstate",
         ):
             mocker.post(BASE_URL + path, side_effect=self.handle)
 
@@ -131,6 +133,23 @@ class FakeNetatmo:
                         }
                     },
                 }
+            )
+        if path == "/api/setstate":
+            if self.legacy:
+                return reply({"error": {"code": 21, "message": "invalid device"}}, 400)
+            import json
+
+            body = json.loads(data)["home"]
+            room = body["rooms"][0]
+            entry = {"home_id": body["id"], "room_id": room["id"], "mode": room["therm_setpoint_mode"]}
+            if "therm_setpoint_temperature" in room:
+                entry["temp"] = str(room["therm_setpoint_temperature"])
+                entry["endtime"] = str(room["therm_setpoint_end_time"])
+            data = entry
+            path = "/api/setroomthermpoint"
+        elif path == "/api/setroomthermpoint" and not self.legacy:
+            return reply(
+                {"error": {"code": 21, "message": "The device is not a ThermRelay"}}, 403
             )
         if path == "/api/setroomthermpoint":
             self.setpoints.append(dict(data))
@@ -579,3 +598,21 @@ async def test_plafond_conserve_au_redemarrage(hass, hass_storage, server, freez
     assert await hass.config_entries.async_reload(entry.entry_id)
     await hass.async_block_till_done()
     assert hass.states.get(CAP).state == "21.5"
+
+
+async def test_ancien_thermostat(hass, hass_storage, server, freezer) -> None:
+    """Thermostat Intelligent : setstate refusé, repli sur setroomthermpoint."""
+    freezer.move_to("2026-12-18T09:00:00+01:00")
+    server.legacy = True
+    await _setup(hass, hass_storage)
+    await _set(hass, 21)
+    assert server.setpoints[-1]["mode"] == "manual"
+    assert server.calls.count("/api/setstate") == 1
+    assert hass.states.get(THERMOSTAT).attributes["temperature"] == 21
+
+
+async def test_gamme_original_utilise_setstate(hass, hass_storage, server, freezer) -> None:
+    freezer.move_to("2026-12-18T09:00:00+01:00")
+    await _setup(hass, hass_storage)
+    await _set(hass, 21)
+    assert "/api/setroomthermpoint" not in server.calls

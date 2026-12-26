@@ -3,6 +3,14 @@
 Format inspiré de [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/).
 Versionnage [SemVer](https://semver.org/lang/fr/).
 
+## [1.6.1] — 2026-12-26
+
+### Corrigé
+
+- Consigne manuelle refusée par la gamme Netatmo Original (« The device is not a
+  ThermRelay ») : elle passe désormais par `/api/setstate`, avec repli sur
+  `/api/setroomthermpoint` pour l'ancien Thermostat Intelligent.
+
 ## [1.6.0] — 2026-12-22
 
 ### Ajouté
