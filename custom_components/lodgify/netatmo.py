@@ -9,6 +9,7 @@ l'intégration native ne demande pas. Elle n'accepte en outre qu'un seul compte.
 from __future__ import annotations
 
 import asyncio
+import json
 import logging
 import time
 from collections.abc import Awaitable, Callable
@@ -198,9 +199,11 @@ class NetatmoClient:
             return self.tokens["access_token"]
 
     async def _async_send(
-        self, path: str, data: dict[str, str], token: str | None = None
+        self, path: str, data: dict[str, Any] | str, token: str | None = None
     ) -> tuple[int, dict[str, Any]]:
         headers = {"Authorization": f"Bearer {token}"} if token else {}
+        if isinstance(data, str):  # corps JSON (setstate)
+            headers["Content-Type"] = "application/json"
         try:
             async with self._session.post(
                 BASE_URL + path, data=data, headers=headers, timeout=TIMEOUT
@@ -213,10 +216,13 @@ class NetatmoClient:
         except (aiohttp.ClientError, TimeoutError) as err:
             raise NetatmoError(f"Netatmo injoignable ({type(err).__name__})") from err
 
-    async def _async_call(self, path: str, **data: str) -> dict[str, Any]:
+    async def _async_call(
+        self, path: str, _json: dict[str, Any] | None = None, **data: str
+    ) -> dict[str, Any]:
         token = await self._async_access_token()
+        payload: dict[str, Any] | str = json.dumps(_json) if _json is not None else data
         for attempt in range(2):
-            status, body = await self._async_send(path, data, token)
+            status, body = await self._async_send(path, payload, token)
             if status == 200 and body.get("status", "ok") == "ok" and not body.get("error"):
                 return body.get("body") or {}
             error = body.get("error")
@@ -252,23 +258,45 @@ class NetatmoClient:
         self, home: NetatmoHome, temperature: float, end: int
     ) -> None:
         """Consigne manuelle jusqu'à ``end`` ; Netatmo revient seul au planning."""
-        await self._async_call(
-            "/api/setroomthermpoint",
-            home_id=home.id,
-            room_id=self._room(home),
-            mode="manual",
-            temp=str(temperature),
-            endtime=str(end),
+        await self._async_room_state(
+            home,
+            {
+                "therm_setpoint_mode": "manual",
+                "therm_setpoint_temperature": temperature,
+                "therm_setpoint_end_time": end,
+            },
+            {"mode": "manual", "temp": str(temperature), "endtime": str(end)},
         )
 
     async def async_clear_setpoint(self, home: NetatmoHome) -> None:
         """Annule la consigne manuelle et reprend le planning."""
-        await self._async_call(
-            "/api/setroomthermpoint",
-            home_id=home.id,
-            room_id=self._room(home),
-            mode="home",
-        )
+        await self._async_room_state(home, {"therm_setpoint_mode": "home"}, {"mode": "home"})
+
+    async def _async_room_state(
+        self, home: NetatmoHome, state: dict[str, Any], legacy: dict[str, str]
+    ) -> None:
+        """Consigne d'une pièce.
+
+        La gamme Original (Thermo Hub) n'accepte que ``/api/setstate`` ;
+        l'ancien Thermostat Intelligent, que ``/api/setroomthermpoint``.
+        On essaie le premier, puis le second en cas de refus.
+        """
+        room = self._room(home)
+        try:
+            body = await self._async_call(
+                "/api/setstate", _json={"home": {"id": home.id, "rooms": [{"id": room, **state}]}}
+            )
+        except NetatmoAuthError:
+            raise
+        except NetatmoError as err:
+            _LOGGER.debug("setstate refusé (%s), essai de setroomthermpoint", err)
+            await self._async_call(
+                "/api/setroomthermpoint", home_id=home.id, room_id=room, **legacy
+            )
+            return
+        # setstate répond « ok » même si une pièce est refusée : erreurs dans le corps
+        if errors := body.get("errors"):
+            raise NetatmoError(f"/api/setstate : consigne refusée ({errors})")
 
     @staticmethod
     def _room(home: NetatmoHome) -> str:
